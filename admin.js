@@ -1,0 +1,491 @@
+import { h, toast, totals, ago, planMap, colorOf, PALETTE } from './ui.js';
+import { phase, listSchedules, whenShort } from './schedule.js';
+import { isDemo, randomId } from './store.js';
+import { reportPdf } from './pdf.js';
+import { buildConfig, parseConfig, jsonName } from './backup.js';
+
+// Ridimensiona e comprime la planimetria per tenerla leggera nel database.
+async function prepareImage(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    const natural = [img.naturalWidth || 1600, img.naturalHeight || 1000];
+    let max = isDemo ? 1200 : 1800;
+    for (let q = 0.85; ; q -= 0.1, max *= 0.85) {
+      const k = Math.min(1, max / Math.max(...natural));
+      const c = document.createElement('canvas');
+      c.width = Math.round(natural[0] * k);
+      c.height = Math.round(natural[1] * k);
+      const g = c.getContext('2d');
+      g.fillStyle = '#fff';
+      g.fillRect(0, 0, c.width, c.height);
+      g.drawImage(img, 0, 0, c.width, c.height);
+      const data = c.toDataURL('image/jpeg', q);
+      if (data.length < 900_000 || q < 0.5) return { data, w: c.width, h: c.height };
+    }
+  } finally { URL.revokeObjectURL(url); }
+}
+
+function loginView(root, store, done) {
+  const pass = h('input', { type: 'password', placeholder: 'Password', 'aria-label': 'Password', required: true, autocomplete: 'current-password' });
+  root.replaceChildren(h('form', { class: 'card login', onsubmit: async e => {
+    e.preventDefault();
+    try { await store.login(pass.value); done(); }
+    catch { pass.value = ''; toast('Password non corretta'); }
+  } }, h('h2', {}, 'Accesso ADMIN'), pass,
+    h('button', { class: 'primary' }, 'Entra'),
+    h('button', { type: 'button', onclick: () => document.getElementById('adminbtn').click() }, 'Annulla')));
+  pass.focus();
+}
+
+export async function adminView(root, store, reload) {
+  if (!await store.isAdmin()) {
+    document.getElementById('adminbtn').textContent = 'ADMIN';
+    // Dopo l'accesso si ridisegna la pagina; il tasto in alto diventa "Esci da Admin".
+    loginView(root, store, reload);
+    return () => {};
+  }
+  let code = await store.getCode();
+  if (!code) { code = randomId(); await store.setCode(code); }
+
+  const state = { plans: {}, sectors: {}, counts: {}, schedules: {} };
+  const images = {};
+  let planId = null, selected = null, draft = null, created = null;
+  const run = p => p.catch(e => toast('Errore: ' + e.message));
+  const link = sid => `${location.origin}${location.pathname}#/u/${code}` + (sid ? `/${sid}` : '');
+  const copy = text => navigator.clipboard.writeText(text).then(() => toast('Link copiato'), () => prompt('Copia il link:', text));
+
+  const tabs = h('nav', { class: 'tabs' });
+  const tools = h('div', { class: 'row wrap' });
+  const map = h('div', { class: 'mapbox' });
+  const side = h('aside');
+  const share = h('section', { class: 'card' });
+  let editing = null, phaseKey = '';
+  // ---- Orari dei conteggi (il pannello è costruito una volta sola, così non si perde quello che si digita)
+  const fStart = h('input', { type: 'datetime-local', required: true });
+  const fMin = h('input', { type: 'number', min: 1, max: 1440, step: 1, inputmode: 'numeric', required: true });
+  const fShow = h('input', { type: 'datetime-local', required: true });
+  const fTitle = h('h3');
+  const local = ms => new Date(ms - new Date(ms).getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  const closeForm = () => { form.hidden = true; editing = null; };
+  const overlap = (start, end, skip) => listSchedules(state.schedules).find(c => c.id !== skip && start < c.end && end > c.start);
+
+  // Conteggio immediato: parte subito e dura i minuti scelti.
+  const qMin = h('input', { type: 'number', min: 1, max: 1440, step: 1, inputmode: 'numeric', required: true, value: 10 });
+  const quick = h('form', { class: 'card', hidden: true, onsubmit: e => {
+    e.preventDefault();
+    const min = Number(qMin.value), start = store.now(), end = start + min * 60000;
+    if (!Number.isInteger(min) || min < 1 || min > 1440) return toast('La durata va da 1 a 1440 minuti');
+    const c = overlap(start, end);
+    if (c) return toast(c.start <= start ? 'C\'è già un conteggio in corso'
+      : `Si sovrappone al conteggio delle ${whenShort(c.start, start).replace('ore ', '')}: riduci la durata`);
+    quick.hidden = true;
+    run(store.set(`schedules/${randomId()}`, { start, end, show: start }).then(() => toast('Conteggio avviato')));
+  } },
+    h('h3', {}, 'Conteggio immediato'),
+    h('label', {}, 'Fine conteggio tra (minuti)', qMin),
+    h('div', { class: 'row wrap' }, [5, 10, 15, 30].map(m => h('button', { type: 'button', onclick: () => { qMin.value = m; } }, `${m} min`))),
+    h('div', { class: 'row wrap actions' },
+      h('button', { class: 'primary' }, 'Avvia ora'),
+      h('button', { type: 'button', onclick: () => { quick.hidden = true; } }, 'Annulla')));
+  function openForm(c) {
+    const now = store.now();
+    editing = c?.id ?? null;
+    fTitle.textContent = c ? 'Modifica orario conteggio' : 'Nuovo orario conteggio';
+    fStart.value = c ? local(c.start) : '';
+    fMin.value = c ? Math.max(1, Math.round((c.end - c.start) / 60000)) : 15;
+    fShow.value = local(c?.show ?? now);
+    quick.hidden = true;
+    form.hidden = false;
+    fStart.focus();
+  }
+  const form = h('form', { class: 'card', hidden: true, onsubmit: e => {
+    e.preventDefault();
+    const start = new Date(fStart.value).getTime(), show = new Date(fShow.value).getTime();
+    const min = Number(fMin.value), end = start + min * 60000;
+    if (!Number.isFinite(start) || !Number.isFinite(show)) return toast('Inserisci data e ora');
+    if (!Number.isInteger(min) || min < 1 || min > 1440) return toast('La durata va da 1 a 1440 minuti');
+    if (show > start) return toast('Il messaggio deve comparire prima dell\'inizio');
+    if (!editing && end <= store.now()) return toast('Questo orario è già passato');
+    if (overlap(start, end, editing))
+      return toast('Si sovrappone a un altro conteggio');
+    const id = editing || randomId();
+    closeForm();
+    run(store.set(`schedules/${id}`, { start, end, show }).then(() => toast('Orario salvato')));
+  } },
+    fTitle,
+    h('div', { class: 'grid2' },
+      h('label', {}, 'Data e ora di inizio', fStart),
+      h('label', {}, 'Durata (minuti)', fMin),
+      h('label', {}, 'Mostra il messaggio agli utenti dal', fShow)),
+    h('div', { class: 'row wrap' },
+      h('button', { class: 'primary' }, 'Salva'),
+      h('button', { type: 'button', onclick: closeForm }, 'Annulla')));
+
+  const preview = h('div', { class: 'window' });
+  const schedList = h('ul', { class: 'schedules' });
+  const timer = h('section', {}, preview,
+    h('div', { class: 'row wrap actions' },
+      h('button', { class: 'primary', onclick: () => { closeForm(); quick.hidden = false; qMin.focus(); } }, 'Richiedi conteggio immediato'),
+      h('button', { onclick: () => openForm() }, '+ Orario conteggio')),
+    quick, form, schedList);
+
+  function exportPdf() {
+    const now = store.now();
+    const list = listSchedules(state.schedules).filter(c => c.start <= now);
+    if (!list.length) return toast('Non ci sono ancora conteggi da riepilogare');
+    download(reportPdf(list.map(c => {
+      const t = totals({ ...state, counts: state.counts[c.id] || {} });
+      return { start: c.start, end: c.end, running: now < c.end, total: t.all, counted: t.counted, sectors: t.sectors.length,
+        zones: t.plans.map(p => ({ name: p.name, total: p.total,
+          counted: p.sectors.filter(s => state.counts[c.id]?.[s.id]).length, sectors: p.sectors.length,
+          values: p.sectors.map(s => ({ name: s.name, n: state.counts[c.id]?.[s.id]?.n ?? null })) })) };
+    }), now), `riepilogo-conteggi-${new Date(now).toLocaleDateString('sv')}.pdf`);
+  }
+
+  function renderSchedules() {
+    const now = store.now();
+    schedList.replaceChildren(...listSchedules(state.schedules).map(c => {
+      const running = c.start <= now && now < c.end, past = c.end <= now;
+      return h('li', {},
+        h('div', {},
+          h('strong', {}, `${whenShort(c.start, now)} · ${Math.max(1, Math.round((c.end - c.start) / 60000))} min`),
+          h('small', {}, running ? 'In corso' : past ? 'Scaduto' : `In programma · messaggio dal ${whenShort(c.show ?? c.start, now)}`)),
+        h('div', { class: 'row wrap' },
+          (running || past) && h('button', { onclick: () => { section = 'report'; reportId = c.id; render(); } }, 'Vedi risultati'),
+          running && h('button', { onclick: () => {
+            if (confirm('Chiudere ora il conteggio?')) run(store.set(`schedules/${c.id}/end`, store.now()));
+          } }, 'Chiudi ora'),
+          !past && h('button', { onclick: () => openForm(c) }, 'Modifica'),
+          h('button', { class: 'danger', onclick: () => {
+            if (!confirm('Eliminare questo conteggio e i numeri inseriti?')) return;
+            if (editing === c.id) closeForm();
+            run(store.update({ [`schedules/${c.id}`]: null, [`counts/${c.id}`]: null }));
+          } }, 'Elimina')));
+    }));
+  }
+
+  function tick() {
+    const o = phase(state.schedules, store.now());
+    preview.textContent = o.kind === 'none' ? 'Gli utenti non vedono nessun messaggio' : o.text;
+    preview.className = 'window ' + o.kind;
+    const key = `${o.kind}|${o.cid}`;
+    if (key !== phaseKey) { phaseKey = key; render(); }
+  }
+
+  const file = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp,image/svg+xml', hidden: true, onchange: async () => {
+    const f = file.files[0];
+    const replace = file.dataset.replace;
+    file.value = '';
+    if (!f) return;
+    try {
+      const { data, w, h: height } = await prepareImage(f);
+      const id = replace || randomId();
+      const planName = replace ? state.plans[id].name
+        : prompt('Nome dell\'auditorium / piano:', f.name.replace(/\.\w+$/, ''));
+      if (!planName?.trim()) return;
+      images[id] = data;
+      planId = id;
+      await store.update({
+        [`plans/${id}`]: { name: planName.trim().slice(0, 80), w, h: height, rot: state.plans[id]?.rot || 0 },
+        [`images/${id}`]: data
+      });
+    } catch (e) { toast('Immagine non caricata: ' + (e.message || 'formato non valido')); }
+  } });
+  const upload = replace => { file.dataset.replace = replace || ''; file.click(); };
+
+  // ---- Configurazione da e verso file JSON
+  async function exportConfig() {
+    if (!Object.keys(state.plans).length) return toast('Non ci sono planimetrie da esportare');
+    const answer = prompt('Nome del file:', 'planimetrie');
+    if (answer === null) return;
+    const fileName = jsonName(answer);
+    if (!fileName) return toast('Scrivi un nome per il file');
+    try {
+      const imgs = {};
+      for (const id of Object.keys(state.plans)) imgs[id] = await store.get(`images/${id}`);
+      const sectors = Object.fromEntries(Object.entries(state.sectors).filter(([, s]) => state.plans[s.planId]));
+      download(new Blob([buildConfig(state.plans, imgs, sectors)], { type: 'application/json' }), fileName);
+    } catch (e) { toast('Esportazione non riuscita: ' + e.message); }
+  }
+  const jsonFile = h('input', { type: 'file', accept: '.json,application/json', id: 'jsonfile', hidden: true, onchange: async () => {
+    const f = jsonFile.files[0];
+    jsonFile.value = '';
+    if (!f) return;
+    try {
+      const cfg = parseConfig(await f.text());
+      if (Object.keys(state.plans).length
+        && !confirm(`Importare "${f.name}"? Le planimetrie e i settori attuali verranno sostituiti.`)) return;
+      const changes = {};
+      for (const id of Object.keys(state.plans)) if (!cfg.plans[id]) changes[`plans/${id}`] = changes[`images/${id}`] = null;
+      for (const id of Object.keys(state.sectors)) if (!cfg.sectors[id]) changes[`sectors/${id}`] = null;
+      for (const key of ['plans', 'images', 'sectors'])
+        for (const [id, v] of Object.entries(cfg[key])) changes[`${key}/${id}`] = v;
+      Object.assign(images, cfg.images);
+      planId = selected = draft = null;
+      await store.update(changes);
+      render();
+      toast('Configurazione importata');
+    } catch (e) { toast('File non importato: ' + e.message); }
+  } });
+
+  // ---- Tre schede: planimetrie (disegno e file), timer, risultati (numeri ed esportazione)
+  let section = 'plans';
+  const countBox = h('div', { hidden: true }, timer);
+  const planBox = h('div', {},
+    h('section', { class: 'card' }, h('h3', {}, 'File di configurazione'),
+      h('p', { class: 'muted' }, 'Planimetrie e settori in un file .json, da conservare o ricaricare.'),
+      h('div', { class: 'row wrap' },
+        h('button', { onclick: exportConfig }, 'Esporta configurazione'),
+        h('button', { onclick: () => jsonFile.click() }, 'Importa configurazione'))),
+    tabs, tools,
+    h('div', { class: 'columns' }, h('div', {}, map), side),
+    share);
+
+  // Risultati: tutte le planimetrie con mappa, parziali e valori dei settori, correggibili anche dopo la chiusura.
+  let reportId = null, built = null;
+  const reportSelect = h('select', { id: 'reportcount', onchange: () => { reportId = reportSelect.value; render(); } });
+  const reportHead = h('header', { class: 'totals' });
+  const reportBody = h('div');
+  const reset = h('button', { class: 'danger', onclick: () => {
+    if (reportId && confirm('Azzerare i numeri del conteggio visualizzato? (Puoi prima scaricare il PDF)')) run(store.set(`counts/${reportId}`, null));
+  } }, 'Azzera conteggio');
+  const reportBox = h('div', { hidden: true },
+    h('section', { class: 'card' }, h('h3', {}, 'Esportazione'),
+      h('p', { class: 'muted' }, 'Il PDF riporta tutti i conteggi già iniziati, con totale, parziali e settori.'),
+      h('button', { class: 'primary', onclick: exportPdf }, 'PDF riepilogo')),
+    h('label', {}, 'Conteggio', reportSelect), reportHead,
+    h('p', { class: 'muted' }, 'Tocca un settore sulla mappa o il suo numero per correggerlo: si salva con Invio o passando a un altro campo.'),
+    reportBody,
+    h('p', {}, reset));
+
+  function valueInput(cid, s) {
+    const i = h('input', { type: 'number', min: 0, max: 100000, step: 1, inputmode: 'numeric', placeholder: '–', 'aria-label': `Presenti in ${s.name}`,
+      onkeydown: e => { if (e.key === 'Enter') i.blur(); },
+      onchange: () => {
+        const v = i.value, n = Number(v);
+        if (i.validity.badInput || (v !== '' && (!Number.isInteger(n) || n < 0 || n > 100000))) { i.value = i.dataset.old; return toast('Inserisci un numero intero'); }
+        // Si salva subito dopo, quando il cursore è già passato al campo successivo.
+        setTimeout(() => run((v === '' ? store.set(`counts/${cid}/${s.id}`, null) : store.setCount(cid, s.id, n)).then(() => toast('Valore salvato'))));
+      } });
+    return i;
+  }
+
+  // La struttura si costruisce solo quando cambiano conteggio o planimetrie; poi si aggiornano i valori,
+  // senza togliere il cursore dal campo in cui si sta scrivendo.
+  function buildReport(t) {
+    const parts = t.plans.map(p => {
+      const inputs = {}, times = {};
+      const total = h('b'), mapEl = h('div', { class: 'mapbox' });
+      const items = p.sectors.map(s => {
+        inputs[s.id] = valueInput(reportId, s);
+        times[s.id] = h('small');
+        return h('li', {},
+          h('span', {}, h('span', {}, h('i', { class: 'dot', style: `background:${colorOf(s)}` }), s.name), times[s.id]),
+          inputs[s.id]);
+      });
+      return { id: p.id, inputs, times, total, mapEl,
+        el: h('section', { class: 'card' }, h('h3', { class: 'subtotal' }, h('span', {}, p.name), total), mapEl,
+          h('ul', { class: 'sectors report' }, items)) };
+    });
+    reportBody.replaceChildren(...parts.map(x => x.el));
+    return parts;
+  }
+
+  function renderReport() {
+    const now = store.now();
+    const started = listSchedules(state.schedules).filter(c => c.start <= now).reverse();
+    if (!started.some(c => c.id === reportId)) reportId = (started.find(c => now < c.end) || started[0])?.id ?? null;
+    reportSelect.replaceChildren(...started.map(c => h('option', { value: c.id }, `${whenShort(c.start, now)}${now < c.end ? ' (in corso)' : ''}`)));
+    reportSelect.value = reportId ?? '';
+    reportSelect.disabled = reset.disabled = !reportId;
+    const values = state.counts[reportId] || {};
+    const t = totals({ ...state, counts: values });
+    if (!reportId || !t.plans.length) {
+      built = null;
+      reportHead.replaceChildren();
+      reportBody.replaceChildren(h('p', { class: 'muted card' }, !t.plans.length ? 'Non ci sono ancora planimetrie.' : 'Non ci sono ancora conteggi avviati.'));
+      return;
+    }
+    reportHead.replaceChildren(
+      h('div', {}, h('span', { class: 'muted' }, 'Totale complessivo'), h('strong', { id: 'reporttotal' }, String(t.all))),
+      h('p', { class: 'muted' }, `${t.counted} di ${t.sectors.length} settori contati`));
+    const key = JSON.stringify([reportId, t.plans.map(p => [p.id, p.name, p.sectors.map(s => [s.id, s.name, s.color])])]);
+    if (!built || built.key !== key) built = { key, parts: buildReport(t) };
+    for (const part of built.parts) {
+      const plan = t.plans.find(p => p.id === part.id);
+      part.total.textContent = plan.total;
+      for (const s of plan.sectors) {
+        const i = part.inputs[s.id], v = String(values[s.id]?.n ?? '');
+        if (document.activeElement !== i) i.value = v;
+        i.dataset.old = v;
+        part.times[s.id].textContent = ago(values[s.id]?.ts);
+      }
+      loadImage(plan.id);
+      part.mapEl.replaceChildren(planMap({ plan, image: images[plan.id], sectors: plan.sectors, counts: values,
+        onSector: id => { const i = part.inputs[id]; i.focus(); i.select(); i.scrollIntoView({ block: 'center' }); } }));
+    }
+  }
+
+  function loadImage(id) {
+    if (id in images) return;
+    images[id] = null;
+    store.get(`images/${id}`).then(src => { images[id] = src; render(); }).catch(() => delete images[id]);
+  }
+
+  const sectionBtns = [['plans', ['Planimetrie/', h('wbr'), 'Settori']], ['count', ['Timer/', h('wbr'), 'Conteggi']],
+    ['report', ['Risultati/', h('wbr'), 'Esportazione']]].map(([key, label]) =>
+    h('button', { type: 'button', 'data-section': key, onclick: () => { section = key; reportId = selected = draft = null; render(); } }, label));
+  root.replaceChildren(jsonFile, h('nav', { class: 'sections' }, sectionBtns), planBox, countBox, reportBox, file);
+
+  function finishDraft() {
+    if (draft.length < 3) return toast('Servono almeno 3 punti');
+    const n = Object.values(state.sectors).filter(s => s.planId === planId).length + 1;
+    const sectorName = prompt('Nome del settore:', `Settore ${n}`);
+    if (!sectorName?.trim()) return;
+    const id = randomId();
+    const points = draft;
+    draft = null;
+    selected = created = id;
+    run(store.set(`sectors/${id}`, { planId, name: sectorName.trim().slice(0, 80), capacity: 0, points, color: PALETTE[(n - 1) % PALETTE.length] }));
+    render();
+  }
+
+  function sectorForm(s) {
+    const nameI = h('input', { value: s.name, maxlength: 80, required: true });
+    const capI = h('input', { type: 'number', min: 0, max: 100000, step: 1, value: s.capacity || '' });
+    const colI = h('input', { type: 'color', value: colorOf(s), 'aria-label': 'Colore del settore' });
+    const swatches = h('div', { class: 'swatches' }, PALETTE.map(c =>
+      h('button', { type: 'button', class: 'swatch', style: `background:${c}`, 'aria-label': `Colore ${c}`, onclick: () => { colI.value = c; } })));
+    return h('form', { class: 'card', onsubmit: e => {
+      e.preventDefault();
+      run(store.update({
+        [`sectors/${s.id}/name`]: nameI.value.trim() || s.name,
+        [`sectors/${s.id}/capacity`]: Math.max(0, Math.round(Number(capI.value) || 0)),
+        [`sectors/${s.id}/color`]: colI.value
+      }).then(() => toast('Salvato')));
+    } },
+      h('h3', {}, 'Settore selezionato'),
+      h('label', {}, 'Nome', nameI),
+      h('label', {}, 'Capienza (facoltativa)', capI),
+      h('label', {}, 'Colore', swatches, colI),
+      h('p', { class: 'muted' }, 'Trascina i punti sulla mappa per correggere i confini.'),
+      h('div', { class: 'row wrap' },
+        h('button', { class: 'primary' }, 'Salva'),
+        h('button', { type: 'button', onclick: () => copy(link(s.id)) }, 'Copia link del settore'),
+        h('button', { type: 'button', class: 'danger', onclick: () => {
+          if (!confirm(`Eliminare il settore "${s.name}"?`)) return;
+          selected = null;
+          const changes = { [`sectors/${s.id}`]: null };
+          Object.keys(state.counts).forEach(cid => { changes[`counts/${cid}/${s.id}`] = null; });
+          run(store.update(changes));
+        } }, 'Elimina')));
+  }
+
+  function removePlan(plan) {
+    if (!confirm(`Eliminare "${plan.name}" con tutti i suoi settori?`)) return;
+    const changes = { [`plans/${plan.id}`]: null, [`images/${plan.id}`]: null };
+    plan.sectors.forEach(s => {
+      changes[`sectors/${s.id}`] = null;
+      Object.keys(state.counts).forEach(cid => { changes[`counts/${cid}/${s.id}`] = null; });
+    });
+    planId = selected = draft = null;
+    run(store.update(changes));
+  }
+
+  function download(blob, fileName) {
+    const a = h('a', { href: URL.createObjectURL(blob), download: fileName });
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+
+  function renderShare() {
+    if (isDemo) {
+      share.replaceChildren(h('h3', {}, 'Prova su un solo dispositivo'),
+        h('p', { class: 'muted' }, 'Premi "Esci da Admin" in alto a destra per inserire i conteggi come farebbe chi conta. I dati restano in questo browser.'));
+      return;
+    }
+    const qr = window.qrcode(0, 'M');
+    qr.addData(link());
+    qr.make();
+    share.replaceChildren(
+      h('h3', {}, 'Link per chi conta'),
+      h('img', { class: 'qr', src: qr.createDataURL(5, 8), alt: 'Codice QR del link' }),
+      h('p', {}, h('a', { href: link() }, link())),
+      h('div', { class: 'row wrap' },
+        h('button', { onclick: () => copy(link()) }, 'Copia link'),
+        !isDemo && h('button', { onclick: async () => {
+          if (!confirm('Il link e il QR attuali smetteranno di funzionare. Continuare?')) return;
+          code = randomId();
+          await run(store.setCode(code));
+          renderShare();
+        } }, 'Genera un nuovo link')));
+  }
+
+  function render() {
+    countBox.hidden = section !== 'count';
+    planBox.hidden = section !== 'plans';
+    reportBox.hidden = section !== 'report';
+    sectionBtns.forEach(b => b.classList.toggle('active', b.dataset.section === section));
+    renderSchedules();
+    const t = totals(state);
+    planId = state.plans[planId] ? planId : t.plans[0]?.id;
+    if (created && state.sectors[created]) created = null;   // il settore appena creato sta arrivando
+    if (!state.sectors[selected] && selected !== created) selected = null;
+    const plan = t.plans.find(p => p.id === planId);
+
+    tabs.replaceChildren(
+      ...t.plans.map(p => h('button', { class: p.id === planId ? 'active' : null,
+        onclick: () => { planId = p.id; selected = draft = null; render(); } }, p.name)),
+      h('button', { onclick: () => upload() }, '+ Carica planimetria'));
+    if (section === 'report') renderReport();
+
+    tools.replaceChildren(...(!plan ? [] : draft ? [
+      h('span', {}, 'Tocca la mappa per segnare gli angoli del settore.'),
+      h('button', { class: 'primary', onclick: finishDraft }, `Chiudi settore (${draft.length} punti)`),
+      h('button', { onclick: () => { draft.pop(); render(); } }, 'Togli ultimo punto'),
+      h('button', { onclick: () => { draft = null; render(); } }, 'Annulla')
+    ] : [
+      h('button', { class: 'primary', onclick: () => { draft = []; selected = null; render(); } }, '+ Disegna settore'),
+      h('button', { id: 'rotate', onclick: () => run(store.set(`plans/${plan.id}/rot`, ((plan.rot || 0) + 90) % 360)) }, 'Ruota ↻'),
+      h('button', { onclick: () => {
+        const v = prompt('Nuovo nome:', plan.name)?.trim();
+        if (v) run(store.set(`plans/${plan.id}/name`, v.slice(0, 80)));
+      } }, 'Rinomina'),
+      h('button', { onclick: () => upload(plan.id) }, 'Sostituisci immagine'),
+      h('button', { class: 'danger', onclick: () => removePlan(plan) }, 'Elimina piano'),
+    ]));
+
+    if (!plan) {
+      map.replaceChildren(h('p', { class: 'muted' }, 'Carica un\'immagine della planimetria (PNG, JPG, WEBP o SVG) per iniziare.'));
+      side.replaceChildren();
+      return;
+    }
+    loadImage(planId);
+    if (section !== 'plans') return;
+    map.replaceChildren(planMap({
+      plan, image: images[planId], sectors: plan.sectors, counts: {}, selected, draft,
+      onSector: id => { selected = id; render(); },
+      onPoint: p => { draft.push(p); render(); },
+      onDrag: (id, points) => run(store.set(`sectors/${id}/points`, points))
+    }));
+    // Non ricostruire il modulo mentre lo si sta compilando.
+    if (side.contains(document.activeElement) && side.dataset.sector === selected) return;
+    side.dataset.sector = selected || '';
+    side.replaceChildren(selected ? sectorForm({ id: selected, ...state.sectors[selected] })
+      : h('p', { class: 'muted card' }, 'Seleziona un settore sulla mappa per modificarlo.'));
+  }
+
+  renderShare();
+  const stops = ['plans', 'sectors', 'counts', 'schedules'].map(key =>
+    store.on(key, v => {
+      state[key] = v || {};
+      render();
+      tick();
+    }, e => toast(e.message)));
+  tick();
+  const iv = setInterval(tick, 250);
+  return () => { clearInterval(iv); stops.forEach(s => s()); };
+}
