@@ -253,12 +253,12 @@ export async function adminView(root, store, reload) {
     if (reportId && confirm('Azzerare i numeri del conteggio visualizzato? (Puoi prima scaricare il PDF)')) run(store.set(`counts/${reportId}`, null));
   } }, 'Azzera conteggio');
   const reportBox = h('div', { hidden: true },
-    h('label', {}, 'Conteggio', reportSelect), reportHead,
-    h('p', { class: 'muted' }, 'Tocca un settore sulla mappa o il suo numero per correggerlo: si salva con Invio o passando a un altro campo.'),
-    reportBody,
     h('section', { class: 'card' }, h('h3', {}, 'Esportazione'),
       h('p', { class: 'muted' }, 'Il PDF riporta tutti i conteggi già iniziati, con totale, parziali e settori.'),
       h('button', { class: 'primary', onclick: exportPdf }, 'PDF riepilogo')),
+    h('label', {}, 'Conteggio', reportSelect), reportHead,
+    h('p', { class: 'muted' }, 'Tocca un settore sulla mappa o il suo numero per correggerlo: si salva con Invio o passando a un altro campo.'),
+    reportBody,
     h('p', {}, reset));
 
   function valueInput(cid, s) {
