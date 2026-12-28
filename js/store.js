@@ -34,13 +34,16 @@ async function firebaseStore() {
       // Le regole accettano la scrittura solo se il codice è quello giusto.
       await D.set(r(`members/${auth.currentUser.uid}`), code);
     },
-    currentAdmin() {
-      const u = auth.currentUser;
-      return u && !u.isAnonymous ? u : null;
+    // La password è controllata dalle regole del database: la scrittura riesce solo se è quella giusta.
+    async login(password) {
+      if (!auth.currentUser) await A.signInAnonymously(auth);
+      await D.set(r(`adminKeys/${auth.currentUser.uid}`), password);
     },
-    async login(email, password) { await A.signInWithEmailAndPassword(auth, email, password); },
-    async logout() { await A.signOut(auth); },
-    async isAdmin() { return (await get(`admins/${auth.currentUser.uid}`)) === true; },
+    async logout() { if (auth.currentUser) await D.set(r(`adminKeys/${auth.currentUser.uid}`), null); },
+    async isAdmin() {
+      if (!auth.currentUser) return false;
+      try { await get('secret/code'); return true; } catch { return false; }
+    },
     async getCode() { return get('secret/code'); },
     async setCode(code) { await D.set(r('secret/code'), code); },
     on(path, cb, onError) {
@@ -50,8 +53,8 @@ async function firebaseStore() {
     get,
     set: (p, v) => D.set(r(p), v),
     update: (changes) => D.update(D.ref(db), changes),
-    setCount: (sid, n) => D.set(r(`counts/${sid}`), { n, ts: D.serverTimestamp() }),
-    addCount: (sid, delta) => D.update(r(`counts/${sid}`), { n: D.increment(delta), ts: D.serverTimestamp() })
+    setCount: (cid, sid, n) => D.set(r(`counts/${cid}/${sid}`), { n, ts: D.serverTimestamp() }),
+    addCount: (cid, sid, delta) => D.update(r(`counts/${cid}/${sid}`), { n: D.increment(delta), ts: D.serverTimestamp() })
   };
 }
 
@@ -59,6 +62,9 @@ function demoStore() {
   const KEY = 'conta-presenze-demo';
   const listeners = new Set();
   let memory = {};
+  const ADMIN = 'conta-presenze-admin';
+  let admin = false;
+  try { admin = sessionStorage.getItem(ADMIN) === '1'; } catch {}
   const load = () => {
     try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return memory; }
   };
@@ -84,9 +90,16 @@ function demoStore() {
     async joinUser(code) {
       if (code !== 'demo') throw new Error('codice errato');
     },
-    currentAdmin: () => ({ uid: 'demo', email: 'demo' }),
-    async login() {}, async logout() {},
-    async isAdmin() { return true; },
+    async login(password) {
+      if (password !== '2027') throw new Error('password errata'); // solo per la modalità prova
+      admin = true;
+      try { sessionStorage.setItem(ADMIN, '1'); } catch {}
+    },
+    async logout() {
+      admin = false;
+      try { sessionStorage.removeItem(ADMIN); } catch {}
+    },
+    async isAdmin() { return admin; },
     async getCode() { return 'demo'; },
     async setCode() {},
     on(path, cb) {
@@ -99,10 +112,10 @@ function demoStore() {
     async get(p) { return read(load(), p); },
     async set(p, v) { write({ [p]: v }); },
     async update(changes) { write(changes); },
-    async setCount(sid, n) { write({ [`counts/${sid}`]: { n, ts: Date.now() } }); },
-    async addCount(sid, delta) {
-      const n = Math.max(0, (load().counts?.[sid]?.n || 0) + delta);
-      write({ [`counts/${sid}`]: { n, ts: Date.now() } });
+    async setCount(cid, sid, n) { write({ [`counts/${cid}/${sid}`]: { n, ts: Date.now() } }); },
+    async addCount(cid, sid, delta) {
+      const n = Math.max(0, (load().counts?.[cid]?.[sid]?.n || 0) + delta);
+      write({ [`counts/${cid}/${sid}`]: { n, ts: Date.now() } });
     }
   };
 }

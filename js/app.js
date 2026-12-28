@@ -6,6 +6,14 @@ import { adminView } from './admin.js';
 const root = document.getElementById('app');
 const banner = document.getElementById('banner');
 let stop = () => {}, turn = 0, store;
+let userHash = isDemo ? '#/u/demo' : ''; // dove si torna uscendo da Admin
+const adminBtn = document.getElementById('adminbtn');
+adminBtn.addEventListener('click', async () => {
+  if (!location.hash.startsWith('#/admin')) { location.hash = '#/admin'; return; }
+  stop(); stop = () => {}; // prima si chiudono le letture da amministratore
+  try { await store.logout(); } catch (e) { console.error(e); }
+  if (location.hash === userHash) route(); else location.hash = userHash;
+});
 
 function message(title, text, ...extra) {
   root.replaceChildren(h('div', { class: 'card' }, h('h2', {}, title), h('p', {}, text), ...extra));
@@ -18,6 +26,8 @@ async function route() {
   const [page, code, sector] = location.hash.replace(/^#\/?/, '').split('/');
   const lost = () => message('Link non più valido', 'Chiedi all\'amministratore il link aggiornato.');
   const view = h('div');
+  if (page === 'u') userHash = location.hash;
+  adminBtn.textContent = page !== 'admin' ? 'ADMIN' : 'Esci da Admin';
   root.replaceChildren(view);
   try {
     let cleanup;
@@ -29,8 +39,7 @@ async function route() {
       cleanup = await adminView(view, store, route);
     } else {
       return message('Conta presenze', 'Per contare i presenti apri il link ricevuto dall\'amministratore.',
-        h('p', {}, h('a', { href: '#/admin' }, 'Area amministratore')),
-        isDemo && h('p', {}, h('a', { href: '#/u/demo' }, 'Prova la vista utente')));
+        );
     }
     if (mine !== turn) cleanup(); else stop = cleanup;
   } catch (e) {
@@ -46,23 +55,11 @@ function showBanner(online) {
       : 'MODALITÀ DEMO: questo browser non salva i dati, si perdono chiudendo la pagina.';
 }
 
-function setupDemoNav() {
-  const nav = h('nav', { class: 'demo-nav' },
-    h('a', { href: '#/admin', 'data-v': 'admin' }, 'Admin'),
-    h('a', { href: '#/u/demo', 'data-v': 'u' }, 'Utente'));
-  banner.after(nav);
-  const mark = () => nav.querySelectorAll('a').forEach(a =>
-    a.classList.toggle('active', location.hash.startsWith(a.dataset.v === 'u' ? '#/u' : '#/admin')));
-  addEventListener('hashchange', mark);
-  mark();
-}
-
 try {
   store = await createStore();
   if (isDemo) {
     showBanner(true);
-    if (!location.hash) { try { history.replaceState(null, '', '#/admin'); } catch { location.hash = '#/admin'; } }
-    setupDemoNav();
+    if (!location.hash) { try { history.replaceState(null, '', '#/u/demo'); } catch { location.hash = '#/u/demo'; } }
   } else {
     let timer; // evita il lampeggio del banner all'avvio
     store.onConnection(on => {

@@ -52,29 +52,6 @@ export function ago(ts) {
 export const PALETTE = ['#1f6feb', '#1a7f4b', '#d97706', '#c0362c', '#7c3aed', '#0891b2', '#db2777', '#65a30d'];
 export const colorOf = s => /^#[0-9a-f]{6}$/i.test(s?.color || '') ? s.color : PALETTE[0];
 
-// ---- Timer del conteggio: finestra [start, end) in millisecondi, entrambi facoltativi
-function dur(ms) {
-  const t = Math.max(0, Math.floor(ms / 1000));
-  const d = Math.floor(t / 86400), hh = Math.floor(t % 86400 / 3600), m = Math.floor(t % 3600 / 60), s = t % 60;
-  return d ? `${d} g ${hh} h` : hh ? `${hh} h ${String(m).padStart(2, '0')} min`
-    : m ? `${m} min ${String(s).padStart(2, '0')} s` : `${s} s`;
-}
-function whenText(ms) {
-  const d = new Date(ms);
-  const time = d.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
-  return d.toDateString() === new Date().toDateString() ? `alle ${time}`
-    : `${d.toLocaleDateString('it-IT', { weekday: 'short', day: 'numeric', month: 'short' })} alle ${time}`;
-}
-export function windowText(set, now) {
-  const start = set?.start ?? null, end = set?.end ?? null;
-  if (start != null && now < start)
-    return { open: false, cls: 'wait', text: `Il conteggio inizia ${whenText(start)} (tra ${dur(start - now)})` };
-  if (end != null && now >= end)
-    return { open: false, cls: 'closed', text: `Conteggio chiuso ${whenText(end)}: i numeri sono bloccati` };
-  return { open: true, cls: 'open',
-    text: end != null ? `Conteggio aperto: si chiude ${whenText(end)} (tra ${dur(end - now)})` : 'Conteggio aperto' };
-}
-
 // ---- Rotazione: i punti dei settori restano sempre nel riferimento dell'immagine originale.
 // La rotazione (0/90/180/270 gradi, in senso orario) è solo un modo di vederla.
 const fwd = (rot, [x, y]) => rot === 90 ? [1 - y, x] : rot === 180 ? [1 - x, 1 - y] : rot === 270 ? [y, 1 - x] : [x, y];
