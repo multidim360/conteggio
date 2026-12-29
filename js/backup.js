@@ -26,6 +26,8 @@ export function parseConfig(text) {
     if (typeof img !== 'string' || !/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(img) || img.length > 3_000_000)
       bad(`immagine mancante o non valida in "${name}"`);
     plans[id] = { name, w: p.w, h: p.h, rot: [90, 180, 270].includes(p.rot) ? p.rot : 0 };
+    if (isNum(p.order, 0, 1000)) plans[id].order = p.order;
+    if (/^#[0-9a-f]{6}$/i.test(p.color)) plans[id].color = p.color;
     images[id] = img;
   }
   if (!Object.keys(plans).length) bad('il file non contiene planimetrie');
@@ -37,6 +39,7 @@ export function parseConfig(text) {
     sectors[id] = { planId: s.planId, name, points,
       capacity: isNum(s.capacity, 0, 100000) ? Math.round(s.capacity) : 0,
       color: /^#[0-9a-f]{6}$/i.test(s.color) ? s.color : '#1f6feb' };
+    if (Array.isArray(s.label) && s.label.length === 2 && s.label.every(v => isNum(v, 0, 1))) sectors[id].label = s.label;
   }
   return { plans, images, sectors };
 }

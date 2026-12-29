@@ -12,6 +12,20 @@ export function randomId(n = 12) {
   return Array.from(crypto.getRandomValues(new Uint8Array(n)), b => abc[b % abc.length]).join('');
 }
 
+// Lo stesso archivio, limitato a una assemblea: le schermate usano percorsi come "plans" o "counts".
+export function scope(store, code) {
+  const p = x => `events/${code}/${x}`;
+  return {
+    now: store.now,
+    get: x => store.get(p(x)),
+    on: (x, cb, onError) => store.on(p(x), cb, onError),
+    set: (x, v) => store.set(p(x), v),
+    update: changes => store.update(Object.fromEntries(Object.entries(changes).map(([k, v]) => [p(k), v]))),
+    setCount: (cid, sid, n, by) => store.set(p(`counts/${cid}/${sid}`), { n, ts: store.stamp(), by }),
+    addCount: (cid, sid, delta, by) => store.add(p(`counts/${cid}/${sid}`), delta, by)
+  };
+}
+
 async function firebaseStore() {
   const [{ initializeApp }, A, D] = await Promise.all([
     import(`${SDK}/firebase-app.js`),
@@ -29,10 +43,10 @@ async function firebaseStore() {
 
   return {
     now: () => Date.now() + offset,
-    async joinUser(code) {
+    async joinUser(code, name) {
       if (!auth.currentUser) await A.signInAnonymously(auth);
-      // Le regole accettano la scrittura solo se il codice è quello giusto.
-      await D.set(r(`members/${auth.currentUser.uid}`), code);
+      // Le regole accettano la scrittura solo se il codice esiste.
+      await D.set(r(`members/${auth.currentUser.uid}`), { code, name });
     },
     // La password è controllata dalle regole del database: la scrittura riesce solo se è quella giusta.
     async login(password) {
@@ -42,10 +56,8 @@ async function firebaseStore() {
     async logout() { if (auth.currentUser) await D.set(r(`adminKeys/${auth.currentUser.uid}`), null); },
     async isAdmin() {
       if (!auth.currentUser) return false;
-      try { await get('secret/code'); return true; } catch { return false; }
+      try { await get('index'); return true; } catch { return false; }
     },
-    async getCode() { return get('secret/code'); },
-    async setCode(code) { await D.set(r('secret/code'), code); },
     on(path, cb, onError) {
       return D.onValue(r(path), s => cb(s.val()), onError);
     },
@@ -53,8 +65,8 @@ async function firebaseStore() {
     get,
     set: (p, v) => D.set(r(p), v),
     update: (changes) => D.update(D.ref(db), changes),
-    setCount: (cid, sid, n) => D.set(r(`counts/${cid}/${sid}`), { n, ts: D.serverTimestamp() }),
-    addCount: (cid, sid, delta) => D.update(r(`counts/${cid}/${sid}`), { n: D.increment(delta), ts: D.serverTimestamp() })
+    stamp: () => D.serverTimestamp(),
+    add: (p, delta, by) => D.update(r(p), { n: D.increment(delta), ts: D.serverTimestamp(), by })
   };
 }
 
@@ -88,7 +100,7 @@ function demoStore() {
   return {
     now: () => Date.now(),
     async joinUser(code) {
-      if (code !== 'demo') throw new Error('codice errato');
+      if (!read(load(), `index/${code}`)) throw new Error('codice errato');
     },
     async login(password) {
       if (password !== '2027') throw new Error('password errata'); // solo per la modalità prova
@@ -100,8 +112,6 @@ function demoStore() {
       try { sessionStorage.removeItem(ADMIN); } catch {}
     },
     async isAdmin() { return admin; },
-    async getCode() { return 'demo'; },
-    async setCode() {},
     on(path, cb) {
       const l = { path, cb };
       listeners.add(l);
@@ -112,10 +122,10 @@ function demoStore() {
     async get(p) { return read(load(), p); },
     async set(p, v) { write({ [p]: v }); },
     async update(changes) { write(changes); },
-    async setCount(cid, sid, n) { write({ [`counts/${cid}/${sid}`]: { n, ts: Date.now() } }); },
-    async addCount(cid, sid, delta) {
-      const n = Math.max(0, (load().counts?.[cid]?.[sid]?.n || 0) + delta);
-      write({ [`counts/${cid}/${sid}`]: { n, ts: Date.now() } });
+    stamp: () => Date.now(),
+    async add(p, delta, by) {
+      const n = Math.max(0, (read(load(), p)?.n || 0) + delta);
+      write({ [p]: { n, ts: Date.now(), by } });
     }
   };
 }

@@ -2,76 +2,95 @@
   "rules": {
     "secret": {
       ".read": "auth != null && (root.child('secret/adminPassword').exists() && root.child('adminKeys/' + auth.uid).val() === root.child('secret/adminPassword').val())",
+      ".write": "auth != null && (root.child('secret/adminPassword').exists() && root.child('adminKeys/' + auth.uid).val() === root.child('secret/adminPassword').val())"
+    },
+    "index": {
+      ".read": "auth != null && (root.child('secret/adminPassword').exists() && root.child('adminKeys/' + auth.uid).val() === root.child('secret/adminPassword').val())",
       ".write": "auth != null && (root.child('secret/adminPassword').exists() && root.child('adminKeys/' + auth.uid).val() === root.child('secret/adminPassword').val())",
-      "code": {
-        ".validate": "newData.isString() && newData.val().length >= 10"
+      "$code": {
+        ".validate": "$code.matches(/^[0-9]{4,8}$/) && newData.hasChildren(['name', 'ts'])"
       }
     },
     "members": {
       "$uid": {
         ".write": "auth != null && auth.uid === $uid",
-        ".validate": "root.child('secret/code').exists() && newData.val() === root.child('secret/code').val()"
-      }
-    },
-    "plans": {
-      ".read": "auth != null && ((root.child('secret/adminPassword').exists() && root.child('adminKeys/' + auth.uid).val() === root.child('secret/adminPassword').val()) || (root.child('secret/code').exists() && root.child('members/' + auth.uid).val() === root.child('secret/code').val()))",
-      ".write": "auth != null && (root.child('secret/adminPassword').exists() && root.child('adminKeys/' + auth.uid).val() === root.child('secret/adminPassword').val())",
-      "$pid": {
-        "rot": {
-          ".validate": "newData.isNumber() && (newData.val() === 0 || newData.val() === 90 || newData.val() === 180 || newData.val() === 270)"
-        }
-      }
-    },
-    "images": {
-      ".read": "auth != null && ((root.child('secret/adminPassword').exists() && root.child('adminKeys/' + auth.uid).val() === root.child('secret/adminPassword').val()) || (root.child('secret/code').exists() && root.child('members/' + auth.uid).val() === root.child('secret/code').val()))",
-      ".write": "auth != null && (root.child('secret/adminPassword').exists() && root.child('adminKeys/' + auth.uid).val() === root.child('secret/adminPassword').val())"
-    },
-    "sectors": {
-      ".read": "auth != null && ((root.child('secret/adminPassword').exists() && root.child('adminKeys/' + auth.uid).val() === root.child('secret/adminPassword').val()) || (root.child('secret/code').exists() && root.child('members/' + auth.uid).val() === root.child('secret/code').val()))",
-      ".write": "auth != null && (root.child('secret/adminPassword').exists() && root.child('adminKeys/' + auth.uid).val() === root.child('secret/adminPassword').val())",
-      "$sid": {
-        "color": {
-          ".validate": "newData.isString() && newData.val().matches(/^#[0-9a-fA-F]{6}$/)"
-        }
-      }
-    },
-    "counts": {
-      ".read": "auth != null && ((root.child('secret/adminPassword').exists() && root.child('adminKeys/' + auth.uid).val() === root.child('secret/adminPassword').val()) || (root.child('secret/code').exists() && root.child('members/' + auth.uid).val() === root.child('secret/code').val()))",
-      ".write": "auth != null && (root.child('secret/adminPassword').exists() && root.child('adminKeys/' + auth.uid).val() === root.child('secret/adminPassword').val())",
-      "$cid": {
-        "$sid": {
-          ".write": "auth != null && newData.exists() && root.child('secret/code').exists() && root.child('members/' + auth.uid).val() === root.child('secret/code').val() && root.child('schedules/' + $cid).exists() && now >= root.child('schedules/' + $cid + '/start').val() && now < root.child('schedules/' + $cid + '/end').val()",
-          ".validate": "root.child('sectors/' + $sid).exists() && newData.hasChildren(['n', 'ts'])",
-          "n": {
-            ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100000 && newData.val() % 1 === 0"
-          },
-          "ts": {
-            ".validate": "newData.val() === now"
-          },
-          "$other": {
-            ".validate": false
-          }
-        }
-      }
-    },
-    "schedules": {
-      ".read": "auth != null && ((root.child('secret/adminPassword').exists() && root.child('adminKeys/' + auth.uid).val() === root.child('secret/adminPassword').val()) || (root.child('secret/code').exists() && root.child('members/' + auth.uid).val() === root.child('secret/code').val()))",
-      ".write": "auth != null && (root.child('secret/adminPassword').exists() && root.child('adminKeys/' + auth.uid).val() === root.child('secret/adminPassword').val())",
-      "$cid": {
-        ".validate": "newData.hasChildren(['start', 'end', 'show'])",
-        "start": {
-          ".validate": "newData.isNumber()"
+        ".validate": "newData.hasChildren(['code', 'name'])",
+        "code": {
+          ".validate": "newData.isString() && newData.val().matches(/^[0-9]{4,8}$/) && root.child('index/' + newData.val()).exists()"
         },
-        "end": {
-          ".validate": "newData.isNumber()"
-        },
-        "show": {
-          ".validate": "newData.isNumber()"
+        "name": {
+          ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 60"
         },
         "$other": {
           ".validate": false
         }
       }
+    },
+    "events": {
+      "$code": {
+        ".read": "auth != null && ((root.child('secret/adminPassword').exists() && root.child('adminKeys/' + auth.uid).val() === root.child('secret/adminPassword').val()) || root.child('members/' + auth.uid + '/code').val() === $code)",
+        ".write": "auth != null && (root.child('secret/adminPassword').exists() && root.child('adminKeys/' + auth.uid).val() === root.child('secret/adminPassword').val())",
+        "plans": {
+          "$pid": {
+            "rot": {
+              ".validate": "newData.isNumber() && (newData.val() === 0 || newData.val() === 90 || newData.val() === 180 || newData.val() === 270)"
+            }
+          }
+        },
+        "sectors": {
+          "$sid": {
+            "color": {
+              ".validate": "newData.isString() && newData.val().matches(/^#[0-9a-fA-F]{6}$/)"
+            }
+          }
+        },
+        "counts": {
+          "$cid": {
+            "$sid": {
+              ".write": "auth != null && newData.exists() && root.child('members/' + auth.uid + '/code').val() === $code && root.child('events/' + $code + '/schedules/' + $cid).exists() && now >= root.child('events/' + $code + '/schedules/' + $cid + '/start').val() && now < root.child('events/' + $code + '/schedules/' + $cid + '/end').val()",
+              ".validate": "root.child('events/' + $code + '/sectors/' + $sid).exists() && newData.hasChildren(['n', 'ts'])",
+              "n": {
+                ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100000 && newData.val() % 1 === 0 && ((root.child('secret/adminPassword').exists() && root.child('adminKeys/' + auth.uid).val() === root.child('secret/adminPassword').val()) || !root.child('events/' + $code + '/sectors/' + $sid + '/capacity').exists() || root.child('events/' + $code + '/sectors/' + $sid + '/capacity').val() === 0 || newData.val() <= root.child('events/' + $code + '/sectors/' + $sid + '/capacity').val())"
+              },
+              "ts": {
+                ".validate": "newData.val() === now"
+              },
+              "by": {
+                ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 60"
+              },
+              "$other": {
+                ".validate": false
+              }
+            }
+          }
+        },
+        "schedules": {
+          "$cid": {
+            ".validate": "newData.hasChildren(['start', 'end', 'show'])",
+            "start": {
+              ".validate": "newData.isNumber()"
+            },
+            "end": {
+              ".validate": "newData.isNumber()"
+            },
+            "show": {
+              ".validate": "newData.isNumber()"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        }
+      }
+    },
+    "plans": {
+      ".read": "auth != null && (root.child('secret/adminPassword').exists() && root.child('adminKeys/' + auth.uid).val() === root.child('secret/adminPassword').val())"
+    },
+    "images": {
+      ".read": "auth != null && (root.child('secret/adminPassword').exists() && root.child('adminKeys/' + auth.uid).val() === root.child('secret/adminPassword').val())"
+    },
+    "sectors": {
+      ".read": "auth != null && (root.child('secret/adminPassword').exists() && root.child('adminKeys/' + auth.uid).val() === root.child('secret/adminPassword').val())"
     },
     "adminKeys": {
       "$uid": {

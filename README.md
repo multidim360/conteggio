@@ -2,8 +2,8 @@
 
 Pagina web per contare in tempo reale i presenti in una struttura con più auditorium.
 
-- **Amministratore** (`#/admin`): carica le planimetrie (una per auditorium o piano), disegna i settori, modifica nomi e capienze, avvia e programma i conteggi, scarica il PDF di riepilogo. La pagina è divisa nelle schede **Planimetrie/Settori** (disegno, file di configurazione, link per chi conta), **Timer/Conteggi** e **Risultati/Esportazione** (mappe, parziali correggibili, PDF).
-- **Chi conta** (link o QR, senza registrazione): sceglie il settore e inserisce o corregge il numero.
+- **Amministratore** (tasto **ADMIN**): crea le assemblee, carica le planimetrie, disegna i settori, avvia e programma i conteggi, corregge i numeri e scarica il PDF.
+- **Chi conta** (codice dell'assemblea e nome, senza registrazione): sceglie il settore e inserisce o corregge il numero.
 - **Totali** per auditorium e generale (solo amministratore), aggiornati in tempo reale.
 
 GitHub Pages pubblica la pagina; i dati condivisi stanno in **Firebase Realtime Database**, perché GitHub Pages da solo non può salvare né sincronizzare dati. Non serve alcuna compilazione.
@@ -55,17 +55,13 @@ Quattro cifre si indovinano facilmente per tentativi: prima dell'uso reale scegl
 
 ## Uso
 
-1. **+ Carica planimetria** (PNG, JPG, WEBP, SVG; se hai un PDF, esportalo prima come immagine).
-2. **+ Disegna settore**: tocca gli angoli, poi **Chiudi settore**. Seleziona un settore per rinominarlo, dare una capienza o trascinarne i punti.
-3. Condividi il link o il QR in fondo alla pagina. **Copia link del settore** apre direttamente quel settore.
-4. Prima di un nuovo evento: scarica il **PDF riepilogo** se vuoi conservare i dati. Ogni nuovo conteggio parte da zero.
+**Admin:** premi **ADMIN**, inserisci la password, poi **Crea nuova Assemblea** (nome, codice numerico, eventuale copia delle planimetrie di un'altra) oppure **Accedi a una esistente**. Ogni assemblea ha planimetrie, orari e numeri propri. La pagina è divisa in **Planimetrie/Settori** (disegno, file di configurazione, codice e QR), **Timer/Conteggi** e **Risultati/Esportazione** (mappe, parziali correggibili, PDF).
 
-**Genera un nuovo link** invalida il precedente: chi ha il vecchio link non può più registrare numeri.
+**Chi conta:** apre il sito e scrive **Codice Assemblea** e **Nome Uomo chiave / Capitano**, oppure apre `indirizzo/#123456` (la prima volta chiede solo il nome).
 
-## Rotazione, colori e timer
+Il codice è numerico: usa 6 o più cifre, perché quelli corti si indovinano per tentativi.
 
-- **Ruota ↻** (accanto a «Disegna settore»): gira la planimetria di 90° in senso orario a ogni tocco. I settori già disegnati restano al loro posto e chi conta vede la mappa girata allo stesso modo.
-- **Colore**: selezionando un settore compaiono 8 colori pronti e un selettore libero. Un settore pieno (capienza raggiunta) è comunque segnato con un contorno rosso tratteggiato.
+Nella scheda **Planimetrie/Settori** puoi trascinare i tab per cambiare l'ordine dei piani e scegliere il colore di ogni tab (valgono anche per chi conta e nel PDF l'ordine). Puoi anche rinominare il piano, ruotare l'immagine e **ritagliarla**: i settori seguono il ritaglio.
 
 ## Salvare e ricaricare le planimetrie
 
@@ -94,7 +90,7 @@ Chi conta può scrivere i numeri solo durante il conteggio. Senza orari programm
 ## Cose da sapere
 
 - Il piano gratuito consente 100 connessioni simultanee, 1 GB di dati e 10 GB di download al mese (https://firebase.google.com/pricing). Ogni scheda aperta è una connessione.
-- Chiunque abbia il link può modificare qualsiasi settore: condividilo solo con chi conta.
+- Chiunque conosca il codice può modificare i settori di quella assemblea: condividilo solo con chi conta.
 - **+1 / −1** si sommano correttamente anche se due persone contano lo stesso settore. **Imposta** sostituisce il valore: vale l'ultimo inserimento.
 - Se cade la connessione compare un avviso: non chiudere la pagina finché non sparisce.
 - Per conservare una copia dei risultati scarica il PDF di riepilogo.

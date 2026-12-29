@@ -1,8 +1,9 @@
-import { h, toast, totals, ago, planMap, colorOf, PALETTE } from './ui.js';
+import { h, toast, totals, ago, planMap, colorOf, PALETTE, planTab, sortableTabs } from './ui.js';
 import { phase, listSchedules, whenShort } from './schedule.js';
 import { isDemo, randomId } from './store.js';
 import { reportPdf } from './pdf.js';
 import { buildConfig, parseConfig, jsonName } from './backup.js';
+import { cropDialog, cropSectors, cutImage } from './crop.js';
 
 // Ridimensiona e comprime la planimetria per tenerla leggera nel database.
 async function prepareImage(file) {
@@ -28,37 +29,21 @@ async function prepareImage(file) {
   } finally { URL.revokeObjectURL(url); }
 }
 
-function loginView(root, store, done) {
-  const pass = h('input', { type: 'password', placeholder: 'Password', 'aria-label': 'Password', required: true, autocomplete: 'current-password' });
-  root.replaceChildren(h('form', { class: 'card login', onsubmit: async e => {
-    e.preventDefault();
-    try { await store.login(pass.value); done(); }
-    catch { pass.value = ''; toast('Password non corretta'); }
-  } }, h('h2', {}, 'Accesso ADMIN'), pass,
-    h('button', { class: 'primary' }, 'Entra'),
-    h('button', { type: 'button', onclick: () => document.getElementById('adminbtn').click() }, 'Annulla')));
-  pass.focus();
-}
-
-export async function adminView(root, store, reload) {
-  if (!await store.isAdmin()) {
-    document.getElementById('adminbtn').textContent = 'ADMIN';
-    // Dopo l'accesso si ridisegna la pagina; il tasto in alto diventa "Esci da Admin".
-    loginView(root, store, reload);
-    return () => {};
-  }
-  let code = await store.getCode();
-  if (!code) { code = randomId(); await store.setCode(code); }
-
+export async function adminView(root, store, event) {
   const state = { plans: {}, sectors: {}, counts: {}, schedules: {} };
-  const images = {};
+  const images = {}, imageV = {};
+  let closeCrop = null;
   let planId = null, selected = null, draft = null, created = null;
   const run = p => p.catch(e => toast('Errore: ' + e.message));
-  const link = sid => `${location.origin}${location.pathname}#/u/${code}` + (sid ? `/${sid}` : '');
+  const link = sid => `${location.origin}${location.pathname}#${event.code}` + (sid ? `/${sid}` : '');
   const copy = text => navigator.clipboard.writeText(text).then(() => toast('Link copiato'), () => prompt('Copia il link:', text));
 
   const tabs = h('nav', { class: 'tabs' });
   const tools = h('div', { class: 'row wrap' });
+  sortableTabs(tabs, ids => {
+    if (ids) run(store.update(Object.fromEntries(ids.map((id, i) => [`plans/${id}/order`, i]))));
+    render();
+  });
   const map = h('div', { class: 'mapbox' });
   const side = h('aside');
   const share = h('section', { class: 'card' });
@@ -142,7 +127,7 @@ export async function adminView(root, store, reload) {
         zones: t.plans.map(p => ({ name: p.name, total: p.total,
           counted: p.sectors.filter(s => state.counts[c.id]?.[s.id]).length, sectors: p.sectors.length,
           values: p.sectors.map(s => ({ name: s.name, n: state.counts[c.id]?.[s.id]?.n ?? null })) })) };
-    }), now), `riepilogo-conteggi-${new Date(now).toLocaleDateString('sv')}.pdf`);
+    }), now, event.name), `riepilogo-conteggi-${new Date(now).toLocaleDateString('sv')}.pdf`);
   }
 
   function renderSchedules() {
@@ -186,10 +171,12 @@ export async function adminView(root, store, reload) {
       const planName = replace ? state.plans[id].name
         : prompt('Nome dell\'auditorium / piano:', f.name.replace(/\.\w+$/, ''));
       if (!planName?.trim()) return;
+      const v = store.now();
       images[id] = data;
+      imageV[id] = v;
       planId = id;
       await store.update({
-        [`plans/${id}`]: { name: planName.trim().slice(0, 80), w, h: height, rot: state.plans[id]?.rot || 0 },
+        [`plans/${id}`]: { ...state.plans[id], name: planName.trim().slice(0, 80), w, h: height, rot: state.plans[id]?.rot || 0, v },
         [`images/${id}`]: data
       });
     } catch (e) { toast('Immagine non caricata: ' + (e.message || 'formato non valido')); }
@@ -199,7 +186,7 @@ export async function adminView(root, store, reload) {
   // ---- Configurazione da e verso file JSON
   async function exportConfig() {
     if (!Object.keys(state.plans).length) return toast('Non ci sono planimetrie da esportare');
-    const answer = prompt('Nome del file:', 'planimetrie');
+    const answer = prompt('Nome del file:', `planimetrie ${event.name}`);
     if (answer === null) return;
     const fileName = jsonName(answer);
     if (!fileName) return toast('Scrivi un nome per il file');
@@ -223,7 +210,8 @@ export async function adminView(root, store, reload) {
       for (const id of Object.keys(state.sectors)) if (!cfg.sectors[id]) changes[`sectors/${id}`] = null;
       for (const key of ['plans', 'images', 'sectors'])
         for (const [id, v] of Object.entries(cfg[key])) changes[`${key}/${id}`] = v;
-      Object.assign(images, cfg.images);
+      const v = store.now();
+      for (const [id, p] of Object.entries(cfg.plans)) { p.v = v; imageV[id] = v; images[id] = cfg.images[id]; }
       planId = selected = draft = null;
       await store.update(changes);
       render();
@@ -268,7 +256,7 @@ export async function adminView(root, store, reload) {
         const v = i.value, n = Number(v);
         if (i.validity.badInput || (v !== '' && (!Number.isInteger(n) || n < 0 || n > 100000))) { i.value = i.dataset.old; return toast('Inserisci un numero intero'); }
         // Si salva subito dopo, quando il cursore è già passato al campo successivo.
-        setTimeout(() => run((v === '' ? store.set(`counts/${cid}/${s.id}`, null) : store.setCount(cid, s.id, n)).then(() => toast('Valore salvato'))));
+        setTimeout(() => run((v === '' ? store.set(`counts/${cid}/${s.id}`, null) : store.setCount(cid, s.id, n, 'Admin')).then(() => toast('Valore salvato'))));
       } });
     return i;
   }
@@ -287,7 +275,7 @@ export async function adminView(root, store, reload) {
           inputs[s.id]);
       });
       return { id: p.id, inputs, times, total, mapEl,
-        el: h('section', { class: 'card' }, h('h3', { class: 'subtotal' }, h('span', {}, p.name), total), mapEl,
+        el: h('section', { class: 'card', style: /^#[0-9a-f]{6}$/i.test(p.color || '') ? `border-top:6px solid ${p.color}` : null }, h('h3', { class: 'subtotal' }, h('span', {}, p.name), total), mapEl,
           h('ul', { class: 'sectors report' }, items)) };
     });
     reportBody.replaceChildren(...parts.map(x => x.el));
@@ -312,7 +300,7 @@ export async function adminView(root, store, reload) {
     reportHead.replaceChildren(
       h('div', {}, h('span', { class: 'muted' }, 'Totale complessivo'), h('strong', { id: 'reporttotal' }, String(t.all))),
       h('p', { class: 'muted' }, `${t.counted} di ${t.sectors.length} settori contati`));
-    const key = JSON.stringify([reportId, t.plans.map(p => [p.id, p.name, p.sectors.map(s => [s.id, s.name, s.color])])]);
+    const key = JSON.stringify([reportId, t.plans.map(p => [p.id, p.name, p.color, p.sectors.map(s => [s.id, s.name, s.color])])]);
     if (!built || built.key !== key) built = { key, parts: buildReport(t) };
     for (const part of built.parts) {
       const plan = t.plans.find(p => p.id === part.id);
@@ -321,7 +309,7 @@ export async function adminView(root, store, reload) {
         const i = part.inputs[s.id], v = String(values[s.id]?.n ?? '');
         if (document.activeElement !== i) i.value = v;
         i.dataset.old = v;
-        part.times[s.id].textContent = ago(values[s.id]?.ts);
+        part.times[s.id].textContent = ago(values[s.id]?.ts) + (values[s.id]?.by ? ` · ${values[s.id].by}` : '');
       }
       loadImage(plan.id);
       part.mapEl.replaceChildren(planMap({ plan, image: images[plan.id], sectors: plan.sectors, counts: values,
@@ -330,15 +318,19 @@ export async function adminView(root, store, reload) {
   }
 
   function loadImage(id) {
-    if (id in images) return;
-    images[id] = null;
-    store.get(`images/${id}`).then(src => { images[id] = src; render(); }).catch(() => delete images[id]);
+    const v = state.plans[id]?.v || 0;
+    if (imageV[id] === v) return;
+    imageV[id] = v;
+    store.get(`images/${id}`).then(src => { images[id] = src; render(); }).catch(() => delete imageV[id]);
   }
 
   const sectionBtns = [['plans', ['Planimetrie/', h('wbr'), 'Settori']], ['count', ['Timer/', h('wbr'), 'Conteggi']],
     ['report', ['Risultati/', h('wbr'), 'Esportazione']]].map(([key, label]) =>
     h('button', { type: 'button', 'data-section': key, onclick: () => { section = key; reportId = selected = draft = null; render(); } }, label));
-  root.replaceChildren(jsonFile, h('nav', { class: 'sections' }, sectionBtns), planBox, countBox, reportBox, file);
+  const head = h('div', { class: 'eventhead' },
+    h('div', {}, h('h2', {}, event.name), h('span', { class: 'muted' }, `Codice ${event.code}`)),
+    h('button', { type: 'button', onclick: () => { location.hash = '#admin'; } }, 'Cambia assemblea'));
+  root.replaceChildren(jsonFile, head, h('nav', { class: 'sections' }, sectionBtns), planBox, countBox, reportBox, file);
 
   function finishDraft() {
     if (draft.length < 3) return toast('Servono almeno 3 punti');
@@ -369,11 +361,12 @@ export async function adminView(root, store, reload) {
     } },
       h('h3', {}, 'Settore selezionato'),
       h('label', {}, 'Nome', nameI),
-      h('label', {}, 'Capienza (facoltativa)', capI),
+      h('label', {}, 'Capienza (facoltativa: è il massimo che può inserire chi conta)', capI),
       h('label', {}, 'Colore', swatches, colI),
-      h('p', { class: 'muted' }, 'Trascina i punti sulla mappa per correggere i confini.'),
+      h('p', { class: 'muted' }, 'Sulla mappa trascina i punti per correggere i confini e il riquadro tratteggiato per spostare l\'etichetta.'),
       h('div', { class: 'row wrap' },
         h('button', { class: 'primary' }, 'Salva'),
+        h('button', { type: 'button', onclick: () => run(store.set(`sectors/${s.id}/label`, null)) }, 'Etichetta al centro'),
         h('button', { type: 'button', onclick: () => copy(link(s.id)) }, 'Copia link del settore'),
         h('button', { type: 'button', class: 'danger', onclick: () => {
           if (!confirm(`Eliminare il settore "${s.name}"?`)) return;
@@ -382,6 +375,45 @@ export async function adminView(root, store, reload) {
           Object.keys(state.counts).forEach(cid => { changes[`counts/${cid}/${s.id}`] = null; });
           run(store.update(changes));
         } }, 'Elimina')));
+  }
+
+  async function cropPlan(plan) {
+    const src = images[plan.id];
+    if (!src) return toast('Attendi il caricamento dell\'immagine');
+    try {
+      closeCrop = await cropDialog(src, plan.rot || 0, async box => {
+        const sectors = Object.entries(state.sectors).filter(([, s]) => s.planId === plan.id).map(([id, s]) => ({ id, ...s }));
+        const { outside, moved } = cropSectors(sectors, box);
+        if (outside.length) { toast(`Il ritaglio taglia fuori: ${outside.join(', ')}. Allarga il riquadro.`); return false; }
+        if (!confirm('Ritagliare l\'immagine? La parte esclusa non si potrà recuperare.')) return false;
+        try {
+          const { data, w, h: height } = await cutImage(src, box);
+          const v = store.now();
+          const changes = { [`plans/${plan.id}/w`]: w, [`plans/${plan.id}/h`]: height, [`plans/${plan.id}/v`]: v, [`images/${plan.id}`]: data };
+          for (const m of moved) {
+            changes[`sectors/${m.id}/points`] = m.points;
+            if (m.label) changes[`sectors/${m.id}/label`] = m.label;
+          }
+          images[plan.id] = data;
+          imageV[plan.id] = v;
+          await store.update(changes);
+          render();
+          toast('Planimetria ritagliata');
+          return true;
+        } catch (e) { toast('Ritaglio non salvato: ' + e.message); delete imageV[plan.id]; return false; }
+      });
+    } catch (e) { toast('Immagine non leggibile: ' + e.message); }
+  }
+
+  function colorBar(plan) {
+    const set = c => run(store.set(`plans/${plan.id}/color`, c));
+    return h('div', { class: 'tabcolor' },
+      h('span', {}, 'Colore del tab:'),
+      PALETTE.map(c => h('button', { type: 'button', class: 'swatch' + (plan.color === c ? ' chosen' : ''), style: `background:${c}`,
+        'aria-label': `Colore ${c}`, onclick: () => set(c) })),
+      h('input', { type: 'color', value: plan.color || PALETTE[0], 'aria-label': 'Altro colore', onchange: e => set(e.target.value) }),
+      h('button', { type: 'button', onclick: () => set(null) }, 'Nessuno'),
+      h('small', {}, 'Per cambiare l\'ordine dei piani trascina i tab.'));
   }
 
   function removePlan(plan) {
@@ -402,26 +434,20 @@ export async function adminView(root, store, reload) {
   }
 
   function renderShare() {
+    const info = h('p', {}, 'Codice Assemblea: ', h('strong', { class: 'code' }, event.code));
     if (isDemo) {
-      share.replaceChildren(h('h3', {}, 'Prova su un solo dispositivo'),
-        h('p', { class: 'muted' }, 'Premi "Esci da Admin" in alto a destra per inserire i conteggi come farebbe chi conta. I dati restano in questo browser.'));
+      share.replaceChildren(h('h3', {}, 'Accesso per chi conta'), info,
+        h('p', { class: 'muted' }, 'Prova: premi "Esci da Admin" in alto a destra, poi inserisci il codice e un nome. I dati restano in questo browser.'));
       return;
     }
     const qr = window.qrcode(0, 'M');
     qr.addData(link());
     qr.make();
     share.replaceChildren(
-      h('h3', {}, 'Link per chi conta'),
+      h('h3', {}, 'Accesso per chi conta'), info,
       h('img', { class: 'qr', src: qr.createDataURL(5, 8), alt: 'Codice QR del link' }),
       h('p', {}, h('a', { href: link() }, link())),
-      h('div', { class: 'row wrap' },
-        h('button', { onclick: () => copy(link()) }, 'Copia link'),
-        !isDemo && h('button', { onclick: async () => {
-          if (!confirm('Il link e il QR attuali smetteranno di funzionare. Continuare?')) return;
-          code = randomId();
-          await run(store.setCode(code));
-          renderShare();
-        } }, 'Genera un nuovo link')));
+      h('button', { onclick: () => copy(link()) }, 'Copia link'));
   }
 
   function render() {
@@ -436,9 +462,8 @@ export async function adminView(root, store, reload) {
     if (!state.sectors[selected] && selected !== created) selected = null;
     const plan = t.plans.find(p => p.id === planId);
 
-    tabs.replaceChildren(
-      ...t.plans.map(p => h('button', { class: p.id === planId ? 'active' : null,
-        onclick: () => { planId = p.id; selected = draft = null; render(); } }, p.name)),
+    if (!tabs.dataset.dragging) tabs.replaceChildren(
+      ...t.plans.map(p => planTab(p, p.id === planId, () => { planId = p.id; selected = draft = null; render(); })),
       h('button', { onclick: () => upload() }, '+ Carica planimetria'));
     if (section === 'report') renderReport();
 
@@ -453,9 +478,11 @@ export async function adminView(root, store, reload) {
       h('button', { onclick: () => {
         const v = prompt('Nuovo nome:', plan.name)?.trim();
         if (v) run(store.set(`plans/${plan.id}/name`, v.slice(0, 80)));
-      } }, 'Rinomina'),
+      } }, 'Rinomina piano'),
+      h('button', { onclick: () => cropPlan(plan) }, 'Ritaglia'),
       h('button', { onclick: () => upload(plan.id) }, 'Sostituisci immagine'),
       h('button', { class: 'danger', onclick: () => removePlan(plan) }, 'Elimina piano'),
+      colorBar(plan)
     ]));
 
     if (!plan) {
@@ -469,7 +496,8 @@ export async function adminView(root, store, reload) {
       plan, image: images[planId], sectors: plan.sectors, counts: {}, selected, draft,
       onSector: id => { selected = id; render(); },
       onPoint: p => { draft.push(p); render(); },
-      onDrag: (id, points) => run(store.set(`sectors/${id}/points`, points))
+      onDrag: (id, points) => run(store.set(`sectors/${id}/points`, points)),
+      onLabel: (id, pos) => run(store.set(`sectors/${id}/label`, pos))
     }));
     // Non ricostruire il modulo mentre lo si sta compilando.
     if (side.contains(document.activeElement) && side.dataset.sector === selected) return;
@@ -487,5 +515,5 @@ export async function adminView(root, store, reload) {
     }, e => toast(e.message)));
   tick();
   const iv = setInterval(tick, 250);
-  return () => { clearInterval(iv); stops.forEach(s => s()); };
+  return () => { clearInterval(iv); closeCrop?.(); stops.forEach(s => s()); };
 }

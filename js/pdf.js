@@ -5,7 +5,7 @@ const PAGE_W = 595, PAGE_H = 842, LEFT = 50, RIGHT = 545;
 const pdfText = v => String(v).replace(/[’‘]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, '-')
   .replace(/[^\x20-\x7e\xa0-\xff]/g, '?').replace(/[\\()]/g, '\\$&');
 
-export function reportPdf(counts, now) {
+export function reportPdf(counts, now, title) {
   const pages = [];
   let ops, y;
   const text = (x, str, size = 11, bold = false) => ops.push(`BT /${bold ? 'B' : 'R'} ${size} Tf ${x.toFixed(1)} ${y} Td (${pdfText(str)}) Tj ET`);
@@ -15,6 +15,7 @@ export function reportPdf(counts, now) {
   const newPage = () => {
     ops = []; pages.push(ops); y = PAGE_H - 60;
     text(LEFT, 'Riepilogo conteggi presenze', 18, true); y -= 18;
+    if (title) { text(LEFT, title.slice(0, 80), 12); y -= 15; }
     text(LEFT, `Generato il ${new Date(now).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' })}`, 9); y -= 34;
   };
   const time = ms => new Date(ms).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });

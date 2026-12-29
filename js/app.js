@@ -1,45 +1,64 @@
-import { createStore, isDemo, persistent } from './store.js';
+import { createStore, scope, isDemo, persistent } from './store.js';
 import { h } from './ui.js';
 import { userView } from './user.js';
 import { adminView } from './admin.js';
+import { homeView, loginView, chooserView, savedName, isCode } from './home.js';
 
 const root = document.getElementById('app');
 const banner = document.getElementById('banner');
-let stop = () => {}, turn = 0, store;
-let userHash = isDemo ? '#/u/demo' : ''; // dove si torna uscendo da Admin
+let stop = () => {}, turn = 0, store, homeError = '';
+let userHash = ''; // dove si torna uscendo da Admin
 const adminBtn = document.getElementById('adminbtn');
-adminBtn.addEventListener('click', async () => {
-  if (!location.hash.startsWith('#/admin')) { location.hash = '#/admin'; return; }
+const go = hash => { if (location.hash === hash) route(); else location.hash = hash; };
+async function leaveAdmin() {
   stop(); stop = () => {}; // prima si chiudono le letture da amministratore
   try { await store.logout(); } catch (e) { console.error(e); }
-  if (location.hash === userHash) route(); else location.hash = userHash;
-});
+  go(userHash);
+}
+adminBtn.addEventListener('click', () => { if (location.hash.startsWith('#admin')) leaveAdmin(); else go('#admin'); });
 
-function message(title, text, ...extra) {
-  root.replaceChildren(h('div', { class: 'card' }, h('h2', {}, title), h('p', {}, text), ...extra));
+function message(title, text) {
+  root.replaceChildren(h('div', { class: 'card' }, h('h2', {}, title), h('p', {}, text)));
 }
 
+// Indirizzi: #123456 (chi conta), #123456/settore, #admin, #admin/123456
 async function route() {
   const mine = ++turn;
   stop();
   stop = () => {};
-  const [page, code, sector] = location.hash.replace(/^#\/?/, '').split('/');
-  const lost = () => message('Link non più valido', 'Chiedi all\'amministratore il link aggiornato.');
+  const [page, extra] = location.hash.replace(/^#\/?/, '').split('/');
+  const admin = page === 'admin';
   const view = h('div');
-  if (page === 'u') userHash = location.hash;
-  adminBtn.textContent = page !== 'admin' ? 'ADMIN' : 'Esci da Admin';
+  if (!admin) userHash = location.hash;
+  adminBtn.textContent = admin ? 'Esci da Admin' : 'ADMIN';
   root.replaceChildren(view);
+  const home = (code, error) => homeView(view, code, error, c => go(`#${c}`));
   try {
-    let cleanup;
-    if (page === 'u' && code) {
-      try { await store.joinUser(code); } catch (e) { console.error(e); return lost(); }
+    let cleanup = () => {};
+    if (admin) {
+      if (!await store.isAdmin()) {
+        adminBtn.textContent = 'ADMIN';
+        return loginView(view, store, route, leaveAdmin);
+      }
+      const info = isCode(extra || '') && await store.get(`index/${extra}`);
       if (mine !== turn) return;
-      cleanup = await userView(view, store, sector, lost);
-    } else if (page === 'admin') {
-      cleanup = await adminView(view, store, route);
+      if (info) cleanup = await adminView(view, scope(store, extra), { code: extra, name: info.name });
+      else await chooserView(view, store);
+    } else if (isCode(page)) {
+      const name = savedName();
+      const error = homeError;
+      homeError = '';
+      if (!name || error) return home(page, error);
+      try { await store.joinUser(page, name); }
+      catch (e) { console.error(e); if (mine === turn) home(page, 'Codice non trovato. Controllalo e riprova.'); return; }
+      if (mine !== turn) return;
+      cleanup = await userView(view, scope(store, page), {
+        code: page, name, sectorId: extra,
+        onLost: () => { homeError = 'Accesso non più valido: inserisci di nuovo il codice.'; route(); },
+        change: () => { stop(); stop = () => {}; home(page); }
+      });
     } else {
-      return message('Conta presenze', 'Per contare i presenti apri il link ricevuto dall\'amministratore.',
-        );
+      return home('');
     }
     if (mine !== turn) cleanup(); else stop = cleanup;
   } catch (e) {
@@ -57,10 +76,8 @@ function showBanner(online) {
 
 try {
   store = await createStore();
-  if (isDemo) {
-    showBanner(true);
-    if (!location.hash) { try { history.replaceState(null, '', '#/u/demo'); } catch { location.hash = '#/u/demo'; } }
-  } else {
+  if (isDemo) showBanner(true);
+  else {
     let timer; // evita il lampeggio del banner all'avvio
     store.onConnection(on => {
       clearTimeout(timer);

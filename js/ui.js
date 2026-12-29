@@ -1,6 +1,6 @@
 // Piccole funzioni condivise. I testi passano sempre da textContent (niente HTML iniettato).
 export function h(tag, props = {}, ...children) {
-  const svg = ['svg', 'polygon', 'polyline', 'circle', 'text', 'image', 'g'].includes(tag);
+  const svg = ['svg', 'polygon', 'polyline', 'circle', 'text', 'image', 'g', 'rect'].includes(tag);
   const el = svg ? document.createElementNS('http://www.w3.org/2000/svg', tag) : document.createElement(tag);
   for (const [k, v] of Object.entries(props)) {
     if (v == null || v === false) continue;
@@ -33,7 +33,7 @@ export function totals(state) {
     all: sum(sectors),
     capacity: cap(sectors),
     counted: sectors.filter(s => state.counts?.[s.id]).length,
-    plans: sorted(state.plans).map(p => {
+    plans: sorted(state.plans).sort((a, b) => (a.order ?? 1e6) - (b.order ?? 1e6)).map(p => {
       const list = sectors.filter(s => s.planId === p.id);
       return { ...p, sectors: list, total: sum(list), capacity: cap(list) };
     })
@@ -52,13 +52,68 @@ export function ago(ts) {
 export const PALETTE = ['#1f6feb', '#1a7f4b', '#d97706', '#c0362c', '#7c3aed', '#0891b2', '#db2777', '#65a30d'];
 export const colorOf = s => /^#[0-9a-f]{6}$/i.test(s?.color || '') ? s.color : PALETTE[0];
 
+// ---- Tab dei piani
+const hex = c => /^#[0-9a-f]{6}$/i.test(c || '');
+const inkOn = c => { const n = parseInt(c.slice(1), 16); return (n >> 16) * 299 + (n >> 8 & 255) * 587 + (n & 255) * 114 > 150000 ? '#111' : '#fff'; };
+
+export const planTab = (p, active, onclick) => h('button', {
+  type: 'button', 'data-plan': p.id, onclick,
+  class: [active && 'active', hex(p.color) && 'colored'].filter(Boolean).join(' ') || null,
+  style: hex(p.color) ? `--tab:${p.color};--tabink:${inkOn(p.color)}` : null
+}, p.name);
+
+// Riordino dei tab trascinandoli (mouse e dito). Un semplice tocco resta un clic.
+// Durante il trascinamento nav.dataset.dragging dice di non ridisegnare i tab.
+export function sortableTabs(nav, onDrop) {
+  nav.classList.add('sortable');
+  nav.addEventListener('pointerdown', e => {
+    const tab = e.target.closest('[data-plan]');
+    if (!tab || e.button) return;
+    const { clientX: x0, clientY: y0, pointerId } = e;
+    const ids = () => [...nav.querySelectorAll('[data-plan]')].map(b => b.dataset.plan);
+    const before = ids().join();
+    let dragging = false;
+    const move = ev => {
+      if (ev.pointerId !== pointerId) return;
+      if (!dragging) {
+        if (Math.hypot(ev.clientX - x0, ev.clientY - y0) < 8) return;
+        dragging = true;
+        nav.dataset.dragging = '1';
+        tab.classList.add('dragged');
+      }
+      const over = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('[data-plan]');
+      if (!over || over === tab || over.parentNode !== nav) return;
+      const forward = tab.compareDocumentPosition(over) & Node.DOCUMENT_POSITION_FOLLOWING;
+      nav.insertBefore(tab, forward ? over.nextSibling : over);
+    };
+    const end = ev => {
+      if (ev.pointerId !== pointerId) return;
+      removeEventListener('pointermove', move);
+      removeEventListener('pointerup', end);
+      removeEventListener('pointercancel', end);
+      if (!dragging) return;
+      // Il rilascio non deve valere anche come clic sul tab.
+      const swallow = c => { c.stopPropagation(); c.preventDefault(); };
+      addEventListener('click', swallow, true);
+      setTimeout(() => removeEventListener('click', swallow, true));
+      delete nav.dataset.dragging;
+      tab.classList.remove('dragged');
+      const after = ids();
+      onDrop(after.join() === before ? null : after);
+    };
+    addEventListener('pointermove', move);
+    addEventListener('pointerup', end);
+    addEventListener('pointercancel', end);
+  });
+}
+
 // ---- Rotazione: i punti dei settori restano sempre nel riferimento dell'immagine originale.
 // La rotazione (0/90/180/270 gradi, in senso orario) è solo un modo di vederla.
 const fwd = (rot, [x, y]) => rot === 90 ? [1 - y, x] : rot === 180 ? [1 - x, 1 - y] : rot === 270 ? [y, 1 - x] : [x, y];
 const inv = (rot, [x, y]) => rot === 90 ? [y, 1 - x] : rot === 180 ? [1 - x, 1 - y] : rot === 270 ? [1 - y, x] : [x, y];
 
 // Planimetria con i settori sovrapposti. Le coordinate dei punti sono relative (0..1).
-export function planMap({ plan, image, sectors, counts, selected, draft, onSector, onPoint, onDrag }) {
+export function planMap({ plan, image, sectors, counts, selected, draft, onSector, onPoint, onDrag, onLabel }) {
   const rot = [90, 180, 270].includes(plan.rot) ? plan.rot : 0;
   const sw = rot % 180 ? plan.h : plan.w, sh = rot % 180 ? plan.w : plan.h;
   const unit = Math.max(sw, sh) / 100;
@@ -79,14 +134,40 @@ export function planMap({ plan, image, sectors, counts, selected, draft, onSecto
     const full = s.capacity && (c?.n || 0) >= s.capacity;
     const col = colorOf(s);
     const [cx, cy] = [0, 1].map(i => s.points.reduce((t, p) => t + at(p)[i], 0) / s.points.length);
-    svg.append(h('g', {
+    // L'etichetta sta al centro, oppure dove l'ha trascinata l'amministratore.
+    const [lx, ly] = s.label ? at(s.label) : [cx, cy];
+    const movable = onLabel && !draft && s.id === selected;
+    const label = h('g', { class: movable ? 'label movable' : 'label' },
+      movable && h('rect', { x: lx - unit * 6, y: ly - unit * 3.6, width: unit * 12, height: unit * 8, rx: unit }),
+      h('text', { x: lx, y: ly - unit * 0.6, 'font-size': unit * 2.6 }, s.name),
+      h('text', { x: lx, y: ly + unit * 3.2, 'font-size': unit * 4, class: 'n' }, c ? String(c.n) : '–'));
+    if (movable) {
+      const svgPoint = e => new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.getScreenCTM().inverse());
+      let from = null;
+      label.addEventListener('pointerdown', e => { e.preventDefault(); label.setPointerCapture(e.pointerId); from = svgPoint(e); });
+      label.addEventListener('pointermove', e => {
+        if (!from) return;
+        const p = svgPoint(e);
+        label.setAttribute('transform', `translate(${p.x - from.x},${p.y - from.y})`);
+      });
+      label.addEventListener('pointerup', e => {
+        if (!from) return;
+        const p = svgPoint(e), dx = p.x - from.x, dy = p.y - from.y;
+        from = null;
+        if (Math.hypot(dx, dy) < unit / 2) return;
+        const clamp = v => Math.min(1, Math.max(0, v));
+        onLabel(s.id, inv(rot, [clamp((lx + dx) / sw), clamp((ly + dy) / sh)]));
+      });
+      label.addEventListener('click', e => e.stopPropagation());
+    }
+    const group = h('g', {
       class: ['sector', s.id === selected && 'selected', c && 'counted', full && 'full'].filter(Boolean).join(' '),
       onclick: onSector && !draft ? () => onSector(s.id) : null
     },
       h('polygon', { points: px(s.points), fill: col, stroke: col }),
-      h('text', { x: cx, y: cy - unit * 0.6, 'font-size': unit * 2.6 }, s.name),
-      h('text', { x: cx, y: cy + unit * 3.2, 'font-size': unit * 4, class: 'n' }, c ? String(c.n) : '–')
-    ));
+      label
+    );
+    svg.append(group);
   }
   if (draft) {
     svg.append(h('polyline', { points: px(draft), class: 'draft' }));
