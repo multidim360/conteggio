@@ -118,6 +118,7 @@ export async function userView(root, store, { code, name: who, sectorId, onLost,
       render();
     }, onLost);
   });
-  stops.push(store.on('info', v => { title.textContent = v?.name || ''; }, onLost));
+  // Senza più "info" l'assemblea è stata eliminata o ha cambiato codice.
+  stops.push(store.on('info', v => { if (v) title.textContent = v.name; else onLost(); }, onLost));
   return () => { clearInterval(tick); stops.forEach(s => s()); };
 }

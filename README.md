@@ -55,13 +55,21 @@ Quattro cifre si indovinano facilmente per tentativi: prima dell'uso reale scegl
 
 ## Uso
 
-**Admin:** premi **ADMIN**, inserisci la password, poi **Crea nuova Assemblea** (nome, codice numerico, eventuale copia delle planimetrie di un'altra) oppure **Accedi a una esistente**. Ogni assemblea ha planimetrie, orari e numeri propri. La pagina è divisa in **Planimetrie/Settori** (disegno, file di configurazione, codice e QR), **Timer/Conteggi** e **Risultati/Esportazione** (mappe, parziali correggibili, PDF).
+**Admin:** premi **ADMIN**, inserisci la password, poi **Crea nuova Assemblea** (nome, abbreviativo circoscrizione, data, provincia, eventuale copia delle planimetrie di un'altra) oppure **Accedi a una esistente**. Ogni assemblea ha planimetrie, orari e numeri propri. La pagina è divisa in **Planimetrie/Settori** (disegno, file di configurazione, codice e QR), **Timer/Conteggi** e **Risultati/Esportazione** (mappe, parziali correggibili, PDF).
 
 **Chi conta:** apre il sito e scrive **Codice Assemblea** e **Nome Uomo chiave / Capitano**, oppure apre `indirizzo/#123456` (la prima volta chiede solo il nome).
 
-Il codice è numerico: usa 6 o più cifre, perché quelli corti si indovinano per tentativi.
+Il codice si compone da solo: data (AAMMGG), abbreviativo della circoscrizione (5 caratteri) e provincia, per esempio `270115-MAR02-BO`. I vecchi codici numerici restano validi. Chi conosce data e circoscrizione può ricostruirlo: non è segreto.
+
+**Aggiornando** ripubblica `database.rules.json`, altrimenti le nuove assemblee non vengono create.
 
 Nella scheda **Planimetrie/Settori** puoi trascinare i tab per cambiare l'ordine dei piani e scegliere il colore di ogni tab (valgono anche per chi conta e nel PDF l'ordine). Puoi anche rinominare il piano, ruotare l'immagine e **ritagliarla**: i settori seguono il ritaglio.
+
+## Condividere l'accesso e cambiare codice
+
+In **Planimetrie/Settori**, sotto il codice: **Condividi** apre le app del dispositivo (mail, WhatsApp, messaggi…) con il messaggio pronto e il QR allegato. **Email**, **WhatsApp** e **Messaggi** mandano solo il testo con il link: per il QR usa **Scarica QR** e allegalo.
+
+**Cambia codice** sposta l'assemblea su un nuovo codice con planimetrie, orari e numeri; vecchio codice, link e QR smettono di funzionare. Non si può fare durante un conteggio. Ripubblica `database.rules.json` per conservare anche l'ora di inserimento dei numeri.
 
 ## Salvare e ricaricare le planimetrie
 
@@ -102,6 +110,7 @@ Chi conta può scrivere i numeri solo durante il conteggio. Senza orari programm
 | `js/config.js` | Configurazione Firebase (l'unico file da modificare) |
 | `js/app.js` | Navigazione |
 | `js/admin.js`, `js/user.js` | Le due modalità |
+| `js/share.js` | Messaggio e QR da condividere |
 | `js/store.js` | Accesso ai dati (Firebase o demo) |
 | `js/ui.js`, `style.css` | Mappa, totali, aspetto |
 | `database.rules.json` | Regole di sicurezza |

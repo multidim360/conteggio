@@ -2,7 +2,7 @@ import { createStore, scope, isDemo, persistent } from './store.js';
 import { h } from './ui.js';
 import { userView } from './user.js';
 import { adminView } from './admin.js';
-import { homeView, loginView, chooserView, savedName, isCode } from './home.js';
+import { homeView, loginView, chooserView, savedName, isCode, changeCode } from './home.js';
 
 const root = document.getElementById('app');
 const banner = document.getElementById('banner');
@@ -42,7 +42,8 @@ async function route() {
       }
       const info = isCode(extra || '') && await store.get(`index/${extra}`);
       if (mine !== turn) return;
-      if (info) cleanup = await adminView(view, scope(store, extra), { code: extra, name: info.name });
+      if (info) cleanup = await adminView(view, scope(store, extra), { code: extra, name: info.name,
+        changeCode: async to => { await changeCode(store, extra, to); location.hash = `#admin/${to}`; } });
       else await chooserView(view, store);
     } else if (isCode(page)) {
       const name = savedName();

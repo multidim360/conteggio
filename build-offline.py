@@ -19,7 +19,7 @@ def strip(src):
     src = re.sub(r"^import [^\n]*\n", "", src, flags=re.M)
     return re.sub(r"^export ", "", src, flags=re.M)
 
-js = "\n".join(strip(s) for s in [read('js/ui.js'), read('js/schedule.js'), read('js/pdf.js'), read('js/backup.js'), read('js/crop.js'), store, read('js/user.js'), read('js/admin.js'), read('js/home.js'), read('js/app.js')])
+js = "\n".join(strip(s) for s in [read('js/ui.js'), read('js/schedule.js'), read('js/pdf.js'), read('js/backup.js'), read('js/crop.js'), read('js/share.js'), store, read('js/user.js'), read('js/admin.js'), read('js/home.js'), read('js/app.js')])
 js = js.replace('Configura Firebase per condividerli.', 'Versione di prova offline.')
 js = js.replace('</script', '<\\/script')
 html = f"""<!doctype html>

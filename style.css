@@ -105,7 +105,11 @@ details[open] > summary { margin-bottom:8px; }
 .eventhead h2 { margin:0; }
 .eventhead > div:last-child { display:flex; align-items:center; gap:8px; }
 .choices { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:16px; }
-.code { font-size:24px; letter-spacing:2px; }
+.code { font-size:24px; letter-spacing:1px; white-space:nowrap; display:inline-block; }
+.upper { text-transform:uppercase; }
+.codeform { margin-top:8px; }
+a.button { display:inline-flex; align-items:center; min-height:44px; padding:9px 14px; border:1px solid var(--line); border-radius:8px; background:var(--card); color:var(--ink); text-decoration:none; }
+.preview { white-space:pre-wrap; overflow-wrap:anywhere; font:inherit; font-size:14px; }
 
 .cropdialog { position:fixed; inset:0; z-index:20; background:#000a; display:flex; align-items:center; justify-content:center; padding:12px; }
 .cropdialog .card { margin:0; max-height:100%; overflow:auto; max-width:100%; }

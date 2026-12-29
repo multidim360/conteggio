@@ -4,6 +4,8 @@ import { isDemo, randomId } from './store.js';
 import { reportPdf } from './pdf.js';
 import { buildConfig, parseConfig, jsonName } from './backup.js';
 import { cropDialog, cropSectors, cutImage } from './crop.js';
+import { shareBox } from './share.js';
+import { codeFields, CODE_HELP } from './home.js';
 
 // Ridimensiona e comprime la planimetria per tenerla leggera nel database.
 async function prepareImage(file) {
@@ -36,7 +38,7 @@ export async function adminView(root, store, event) {
   let planId = null, selected = null, draft = null, created = null;
   const run = p => p.catch(e => toast('Errore: ' + e.message));
   const link = sid => `${location.origin}${location.pathname}#${event.code}` + (sid ? `/${sid}` : '');
-  const copy = text => navigator.clipboard.writeText(text).then(() => toast('Link copiato'), () => prompt('Copia il link:', text));
+  const copy = (text, done = 'Link copiato') => navigator.clipboard.writeText(text).then(() => toast(done), () => prompt('Copia il testo:', text));
 
   const tabs = h('nav', { class: 'tabs' });
   const tools = h('div', { class: 'row wrap' });
@@ -433,21 +435,37 @@ export async function adminView(root, store, event) {
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
 
+  function codeForm() {
+    const fields = codeFields(event.code);
+    const button = h('button', { class: 'primary' }, 'Cambia e rigenera');
+    const form = h('form', { hidden: true, class: 'codeform', onsubmit: async e => {
+      e.preventDefault();
+      const to = fields.value(), now = store.now();
+      if (!to) return toast(CODE_HELP);
+      if (to === event.code) return toast('È già il codice attuale');
+      if (listSchedules(state.schedules).some(c => c.start <= now && now < c.end))
+        return toast('C\'è un conteggio in corso: cambia il codice quando è chiuso');
+      if (!confirm(`Cambiare il codice da ${event.code} a ${to}? Vecchio codice, link e QR non funzioneranno più.`)) return;
+      button.disabled = true;
+      try { await event.changeCode(to); toast('Codice cambiato: condividi il nuovo link'); }
+      catch (err) { button.disabled = false; toast('Codice non cambiato: ' + err.message); }
+    } },
+      fields.el,
+      h('div', { class: 'row wrap' }, button,
+        h('button', { type: 'button', onclick: () => { form.hidden = true; } }, 'Annulla')));
+    const open = h('button', { type: 'button', onclick: () => { form.hidden = false; } }, 'Cambia codice');
+    return h('div', { class: 'actions' }, open, form);
+  }
+
   function renderShare() {
     const info = h('p', {}, 'Codice Assemblea: ', h('strong', { class: 'code' }, event.code));
     if (isDemo) {
-      share.replaceChildren(h('h3', {}, 'Accesso per chi conta'), info,
+      share.replaceChildren(h('h3', {}, 'Accesso per chi conta'), info, codeForm(),
         h('p', { class: 'muted' }, 'Prova: premi "Esci da Admin" in alto a destra, poi inserisci il codice e un nome. I dati restano in questo browser.'));
       return;
     }
-    const qr = window.qrcode(0, 'M');
-    qr.addData(link());
-    qr.make();
-    share.replaceChildren(
-      h('h3', {}, 'Accesso per chi conta'), info,
-      h('img', { class: 'qr', src: qr.createDataURL(5, 8), alt: 'Codice QR del link' }),
-      h('p', {}, h('a', { href: link() }, link())),
-      h('button', { onclick: () => copy(link()) }, 'Copia link'));
+    share.replaceChildren(h('h3', {}, 'Accesso per chi conta'), info, codeForm(),
+      ...shareBox({ name: event.name, code: event.code, url: link(), copy }));
   }
 
   function render() {

@@ -8,7 +8,7 @@
       ".read": "auth != null && (root.child('secret/adminPassword').exists() && root.child('adminKeys/' + auth.uid).val() === root.child('secret/adminPassword').val())",
       ".write": "auth != null && (root.child('secret/adminPassword').exists() && root.child('adminKeys/' + auth.uid).val() === root.child('secret/adminPassword').val())",
       "$code": {
-        ".validate": "$code.matches(/^[0-9]{4,8}$/) && newData.hasChildren(['name', 'ts'])"
+        ".validate": "$code.matches(/^([0-9]{4,8}|[0-9]{6}-[A-Z0-9]{5}-[A-Z]{2})$/) && newData.hasChildren(['name', 'ts'])"
       }
     },
     "members": {
@@ -16,7 +16,7 @@
         ".write": "auth != null && auth.uid === $uid",
         ".validate": "newData.hasChildren(['code', 'name'])",
         "code": {
-          ".validate": "newData.isString() && newData.val().matches(/^[0-9]{4,8}$/) && root.child('index/' + newData.val()).exists()"
+          ".validate": "newData.isString() && newData.val().matches(/^([0-9]{4,8}|[0-9]{6}-[A-Z0-9]{5}-[A-Z]{2})$/) && root.child('index/' + newData.val()).exists()"
         },
         "name": {
           ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 60"
@@ -53,7 +53,7 @@
                 ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100000 && newData.val() % 1 === 0 && ((root.child('secret/adminPassword').exists() && root.child('adminKeys/' + auth.uid).val() === root.child('secret/adminPassword').val()) || !root.child('events/' + $code + '/sectors/' + $sid + '/capacity').exists() || root.child('events/' + $code + '/sectors/' + $sid + '/capacity').val() === 0 || newData.val() <= root.child('events/' + $code + '/sectors/' + $sid + '/capacity').val())"
               },
               "ts": {
-                ".validate": "newData.val() === now"
+                ".validate": "newData.val() === now || (newData.isNumber() && newData.val() < now && root.child('secret/adminPassword').exists() && root.child('adminKeys/' + auth.uid).val() === root.child('secret/adminPassword').val())"
               },
               "by": {
                 ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 60"

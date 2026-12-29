@@ -2,17 +2,28 @@
 import { h, toast } from './ui.js';
 
 const NAME = 'conta-presenze-nome';
-export const isCode = v => /^[0-9]{4,8}$/.test(v);
-export function savedName() { try { return localStorage.getItem(NAME) || ''; } catch { return ''; } }
+// Codice: AAMMGG-CIRCOSCRIZIONE-PROVINCIA (es. 270115-MAR02-BO). Restano validi i vecchi codici numerici.
+export const isCode = v => /^([0-9]{4,8}|[0-9]{6}-[A-Z0-9]{5}-[A-Z]{2})$/.test(v);
+// Accetta il codice scritto in minuscolo, con spazi o senza trattini.
+export function normalizeCode(v) {
+  const c = String(v).toUpperCase().replace(/\s/g, '').replace(/[–—_]/g, '-');
+  const m = /^([0-9]{6})-?([A-Z0-9]{5})-?([A-Z]{2})$/.exec(c);
+  return m ? m.slice(1).join('-') : c;
+}
+export const upperName = v => String(v).trim().toLocaleUpperCase('it').slice(0, 60);
+export function savedName() { try { return upperName(localStorage.getItem(NAME) || ''); } catch { return ''; } }
 export function saveName(v) { try { localStorage.setItem(NAME, v); } catch {} }
 
 export function homeView(root, code, error, enter) {
-  const codeI = h('input', { value: isCode(code) ? code : '', inputmode: 'numeric', autocomplete: 'off', maxlength: 8, required: true });
-  const nameI = h('input', { value: savedName(), maxlength: 60, autocomplete: 'name', required: true });
+  const codeI = h('input', { value: isCode(code) ? code : '', autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false',
+    maxlength: 20, class: 'upper', placeholder: 'Es. 270115-MAR02-BO', required: true });
+  codeI.addEventListener('input', () => typeDashes(codeI));
+  const nameI = h('input', { value: savedName(), maxlength: 60, autocomplete: 'name', autocapitalize: 'characters', class: 'upper', required: true });
+  nameI.addEventListener('change', () => { nameI.value = upperName(nameI.value); });
   root.replaceChildren(h('form', { class: 'card login', onsubmit: e => {
     e.preventDefault();
-    const c = codeI.value.trim(), n = nameI.value.trim();
-    if (!isCode(c)) return toast('Il codice è fatto di soli numeri (da 4 a 8 cifre)');
+    const c = normalizeCode(codeI.value), n = upperName(nameI.value);
+    if (!isCode(c)) return toast('Codice non valido: controlla, per esempio 270115-MAR02-BO');
     if (!n) return toast('Scrivi il tuo nome');
     saveName(n);
     enter(c);
@@ -37,7 +48,74 @@ export function loginView(root, store, done, cancel) {
   pass.focus();
 }
 
-const newCode = () => String(100000 + crypto.getRandomValues(new Uint32Array(1))[0] % 900000);
+// Aggiunge i trattini mentre si scrive. Le sole cifre fino a 8 restano così: sono i vecchi codici numerici.
+function typeDashes(input) {
+  const raw = input.value.toUpperCase();
+  const chars = raw.replace(/[^A-Z0-9]/g, '');
+  if (!/^[0-9]{6}/.test(chars) || !(/[A-Z]/.test(chars) || chars.length > 8)) return;
+  const join = s => [s.slice(0, 6), s.slice(6, 11), s.slice(11, 13)].filter(Boolean).join('-');
+  let out = join(chars);
+  // Un trattino appena scritto a mano resta dov'è.
+  if (/[-–—_ ]$/.test(raw) && (chars.length === 6 || chars.length === 11)) out += '-';
+  if (out === input.value) return;
+  const at = input.selectionStart, atEnd = at === input.value.length;
+  const before = raw.slice(0, at).replace(/[^A-Z0-9]/g, '').length;
+  input.value = out;
+  const pos = atEnd ? out.length : join(chars.slice(0, before)).length;
+  input.setSelectionRange(pos, pos);
+}
+
+// I tre campi da cui nasce il codice, con l'anteprima. "current" li precompila.
+export function codeFields(current = '') {
+  const m = /^(\d\d)(\d\d)(\d\d)-([A-Z0-9]{5})-([A-Z]{2})$/.exec(current);
+  const text = (value, len, placeholder) => h('input', { value, maxlength: len, placeholder, autocomplete: 'off',
+    autocapitalize: 'characters', spellcheck: 'false', class: 'upper', required: true });
+  const circ = text(m?.[4] || '', 5, 'Es. MAR02');
+  const date = h('input', { type: 'date', min: '2000-01-01', max: '2099-12-31', required: true, value: m ? `20${m[1]}-${m[2]}-${m[3]}` : '' });
+  const prov = text(m?.[5] || '', 2, 'Es. BO');
+  const preview = h('strong', { class: 'code' });
+  // Il codice completo, oppure null se manca qualcosa.
+  const value = () => {
+    const code = `${date.value.slice(2).replaceAll('-', '')}-${circ.value.trim().toUpperCase()}-${prov.value.trim().toUpperCase()}`;
+    return isCode(code) ? code : null;
+  };
+  const update = () => { preview.textContent = value() || '—'; };
+  [circ, date, prov].forEach(i => i.addEventListener('input', update));
+  update();
+  const el = h('div', {},
+    h('label', {}, 'Abbreviativo circoscrizione (5 caratteri)', circ),
+    h('label', {}, 'Data assemblea', date),
+    h('label', {}, 'Provincia del luogo dell\'assemblea (2 lettere)', prov),
+    h('p', {}, 'Codice Assemblea: ', preview));
+  return { el, value };
+}
+export const CODE_HELP = 'Completa i campi: 5 lettere o numeri per la circoscrizione, la data e 2 lettere per la provincia';
+
+// Sposta l'assemblea (planimetrie, orari e numeri) su un nuovo codice: quello vecchio smette di funzionare.
+export async function changeCode(store, from, to) {
+  if (!isCode(to)) throw new Error('codice non valido');
+  if (await store.get(`index/${to}`)) throw new Error('codice già usato: scegline un altro');
+  const info = await store.get(`index/${from}`);
+  const data = await store.get(`events/${from}`);
+  if (!info || !data) throw new Error('assemblea non trovata');
+  const { counts, ...rest } = data;
+  // Prima tutto il resto: le regole accettano i numeri solo se i settori esistono già.
+  await store.update({ [`index/${to}`]: info,
+    ...Object.fromEntries(Object.entries(rest).map(([k, v]) => [`events/${to}/${k}`, v])) });
+  try {
+    if (counts) {
+      try { await store.set(`events/${to}/counts`, counts); }
+      catch { // regole non ancora ripubblicate: i numeri passano, l'ora di inserimento diventa quella attuale
+        for (const sectors of Object.values(counts)) for (const c of Object.values(sectors)) c.ts = store.stamp();
+        await store.set(`events/${to}/counts`, counts);
+      }
+    }
+  } catch (e) {
+    await store.update({ [`index/${to}`]: null, [`events/${to}`]: null });
+    throw e;
+  }
+  await store.update({ [`index/${from}`]: null, [`events/${from}`]: null });
+}
 
 // Crea una nuova assemblea oppure ne apre una esistente.
 export async function chooserView(root, store) {
@@ -51,7 +129,7 @@ export async function chooserView(root, store) {
 
   function createForm() {
     const nameI = h('input', { maxlength: 80, required: true, placeholder: 'Es. Assemblea di primavera' });
-    const codeI = h('input', { value: newCode(), inputmode: 'numeric', maxlength: 8, required: true });
+    const fields = codeFields();
     const from = h('select', {},
       h('option', { value: '' }, 'Nessuna: le carico dopo'),
       old && h('option', { value: 'old' }, 'Quelle già caricate (versione precedente)'),
@@ -59,12 +137,12 @@ export async function chooserView(root, store) {
     const button = h('button', { class: 'primary' }, 'Crea');
     const form = h('form', { class: 'card', onsubmit: async e => {
       e.preventDefault();
-      const code = codeI.value.trim(), name = nameI.value.trim().slice(0, 80);
-      if (!isCode(code)) return toast('Il codice è fatto di soli numeri (da 4 a 8 cifre)');
+      const code = fields.value(), name = nameI.value.trim().slice(0, 80);
+      if (!code) return toast(CODE_HELP);
       if (!name) return toast('Scrivi il nome dell\'assemblea');
       button.disabled = true;
       try {
-        if (await store.get(`index/${code}`)) { button.disabled = false; return toast('Codice già usato: scegline un altro'); }
+        if (await store.get(`index/${code}`)) { button.disabled = false; return toast(`Esiste già un\'assemblea con il codice ${code}`); }
         const changes = { [`index/${code}`]: { name, ts: store.now() }, [`events/${code}/info`]: { name } };
         if (from.value) {
           const base = from.value === 'old' ? '' : `events/${from.value}/`;
@@ -76,7 +154,7 @@ export async function chooserView(root, store) {
     } },
       h('h3', {}, 'Nuova Assemblea'),
       h('label', {}, 'Nome dell\'assemblea', nameI),
-      h('label', {}, 'Codice numerico per chi conta', codeI),
+      fields.el,
       h('label', {}, 'Copia planimetrie e settori da', from),
       button);
     box.replaceChildren(form);
