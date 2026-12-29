@@ -55,7 +55,7 @@ Quattro cifre si indovinano facilmente per tentativi: prima dell'uso reale scegl
 
 ## Uso
 
-**Admin:** premi **ADMIN**, inserisci la password, poi **Crea nuova Assemblea** (nome, abbreviativo circoscrizione, data, provincia, eventuale copia delle planimetrie di un'altra) oppure **Accedi a una esistente**. Ogni assemblea ha planimetrie, orari e numeri propri. La pagina è divisa in **Planimetrie/Settori** (disegno, file di configurazione, codice e QR), **Timer/Conteggi** e **Risultati/Esportazione** (mappe, parziali correggibili, PDF).
+**Admin:** premi **ADMIN**, inserisci la password, poi **Crea nuova Assemblea** (nome, abbreviativo circoscrizione, data, provincia, eventuale copia delle planimetrie di un'altra o caricamento da un file `.json`) oppure **Accedi a una esistente**. Ogni assemblea ha planimetrie, orari e numeri propri. La pagina è divisa in **Planimetrie/Settori** (disegno, file di configurazione, codice e QR), **Timer/Conteggi** e **Risultati/Esportazione** (mappe, parziali correggibili, PDF).
 
 **Chi conta:** apre il sito e scrive **Codice Assemblea** e **Nome Uomo chiave / Capitano**, oppure apre `indirizzo/#123456` (la prima volta chiede solo il nome).
 
@@ -102,6 +102,10 @@ Chi conta può scrivere i numeri solo durante il conteggio. Senza orari programm
 - **+1 / −1** si sommano correttamente anche se due persone contano lo stesso settore. **Imposta** sostituisce il valore: vale l'ultimo inserimento.
 - Se cade la connessione compare un avviso: non chiudere la pagina finché non sparisce.
 - Per conservare una copia dei risultati scarica il PDF di riepilogo.
+
+## Versione
+
+Il numero in fondo alla pagina è in `index.html`. A ogni aggiornamento va cambiato lì insieme a tutti i `?v=` (in `index.html`, nei file di `js/` e in `build-offline.py`): così il browser non mescola file vecchi e nuovi.
 
 ## File
 

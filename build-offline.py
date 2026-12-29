@@ -3,6 +3,7 @@
 import pathlib, re
 root = pathlib.Path(__file__).parent
 read = lambda p: (root / p).read_text(encoding='utf-8')
+footer = re.search(r'<footer.*?</footer>', read('index.html')).group(0)
 
 def must(src, old, new):
     assert old in src, old[:40]
@@ -10,7 +11,7 @@ def must(src, old, new):
 
 store = read('js/store.js')
 store = store[:store.index('async function firebaseStore()')] + store[store.index('function demoStore()'):]
-store = must(store, "import { firebaseConfig } from './config.js';", "const firebaseConfig = {};")
+store = must(store, "import { firebaseConfig } from './config.js?v=1.5';", "const firebaseConfig = {};")
 store = must(store, "const SDK = 'https://www.gstatic.com/firebasejs/13.5.0';\n", "")
 store = must(store, "export const createStore = () => isDemo ? Promise.resolve(demoStore()) : firebaseStore();",
              "export const createStore = () => Promise.resolve(demoStore());")
@@ -27,7 +28,7 @@ html = f"""<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
 <title>Conta presenze (prova offline)</title>
 <style>{read('style.css')}</style></head>
-<body><div id="banner" hidden></div><div class="topbar"><button type="button" id="adminbtn">ADMIN</button></div><main id="app"><p class="muted">Caricamento…</p></main><div id="toast" role="status" hidden></div>
+<body><div id="banner" hidden></div><div class="topbar"><button type="button" id="adminbtn">ADMIN</button></div><main id="app"><p class="muted">Caricamento…</p></main>{footer}<div id="toast" role="status" hidden></div>
 <script>(async () => {{ 'use strict';
 {js}
 }})();</script></body></html>

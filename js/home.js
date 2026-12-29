@@ -1,5 +1,6 @@
 // Schermate di ingresso: codice e nome per chi conta, password e scelta dell'assemblea per l'admin.
-import { h, toast } from './ui.js';
+import { h, toast } from './ui.js?v=1.5';
+import { parseConfig } from './backup.js?v=1.5';
 
 const NAME = 'conta-presenze-nome';
 // Codice: AAMMGG-CIRCOSCRIZIONE-PROVINCIA (es. 270115-MAR02-BO). Restano validi i vecchi codici numerici.
@@ -132,19 +133,39 @@ export async function chooserView(root, store) {
     const fields = codeFields();
     const from = h('select', {},
       h('option', { value: '' }, 'Nessuna: le carico dopo'),
+      h('option', { value: 'file' }, 'Un file di configurazione .json…'),
       old && h('option', { value: 'old' }, 'Quelle già caricate (versione precedente)'),
       list.map(a => h('option', { value: a.code }, `${a.name} (${a.code})`)));
+    const fileI = h('input', { type: 'file', accept: '.json,application/json' });
+    const fileInfo = h('small');
+    const fileBox = h('div', { hidden: true }, h('label', {}, 'File .json esportato con "Esporta configurazione"', fileI), h('p', {}, fileInfo));
+    const readFile = async () => parseConfig(await fileI.files[0].text());
+    from.addEventListener('change', () => { fileBox.hidden = from.value !== 'file'; });
+    // Il file si controlla subito, così un file sbagliato si vede prima di premere Crea.
+    fileI.addEventListener('change', async () => {
+      fileInfo.textContent = '';
+      if (!fileI.files[0]) return;
+      try {
+        const cfg = await readFile();
+        fileInfo.textContent = `Planimetrie: ${Object.keys(cfg.plans).length} · Settori: ${Object.keys(cfg.sectors).length}`;
+      } catch (e) { fileI.value = ''; toast('File non valido: ' + e.message); }
+    });
     const button = h('button', { class: 'primary' }, 'Crea');
     const form = h('form', { class: 'card', onsubmit: async e => {
       e.preventDefault();
       const code = fields.value(), name = nameI.value.trim().slice(0, 80);
       if (!code) return toast(CODE_HELP);
       if (!name) return toast('Scrivi il nome dell\'assemblea');
+      if (from.value === 'file' && !fileI.files[0]) return toast('Scegli il file .json');
       button.disabled = true;
       try {
         if (await store.get(`index/${code}`)) { button.disabled = false; return toast(`Esiste già un\'assemblea con il codice ${code}`); }
         const changes = { [`index/${code}`]: { name, ts: store.now() }, [`events/${code}/info`]: { name } };
-        if (from.value) {
+        if (from.value === 'file') {
+          const cfg = await readFile(), v = store.now();
+          for (const p of Object.values(cfg.plans)) p.v = v;
+          for (const key of ['plans', 'images', 'sectors']) changes[`events/${code}/${key}`] = cfg[key];
+        } else if (from.value) {
           const base = from.value === 'old' ? '' : `events/${from.value}/`;
           for (const key of ['plans', 'images', 'sectors']) changes[`events/${code}/${key}`] = await store.get(base + key);
         }
@@ -156,6 +177,7 @@ export async function chooserView(root, store) {
       h('label', {}, 'Nome dell\'assemblea', nameI),
       fields.el,
       h('label', {}, 'Copia planimetrie e settori da', from),
+      fileBox,
       button);
     box.replaceChildren(form);
     nameI.focus();

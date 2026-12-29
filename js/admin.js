@@ -1,11 +1,11 @@
-import { h, toast, totals, ago, planMap, colorOf, PALETTE, planTab, sortableTabs } from './ui.js';
-import { phase, listSchedules, whenShort } from './schedule.js';
-import { isDemo, randomId } from './store.js';
-import { reportPdf } from './pdf.js';
-import { buildConfig, parseConfig, jsonName } from './backup.js';
-import { cropDialog, cropSectors, cutImage } from './crop.js';
-import { shareBox } from './share.js';
-import { codeFields, CODE_HELP } from './home.js';
+import { h, toast, totals, ago, planMap, colorOf, PALETTE, planTab, sortableTabs } from './ui.js?v=1.5';
+import { phase, listSchedules, whenShort } from './schedule.js?v=1.5';
+import { isDemo, randomId } from './store.js?v=1.5';
+import { reportPdf } from './pdf.js?v=1.5';
+import { buildConfig, parseConfig, jsonName } from './backup.js?v=1.5';
+import { cropDialog, cropSectors, cutImage } from './crop.js?v=1.5';
+import { shareBox } from './share.js?v=1.5';
+import { codeFields, CODE_HELP } from './home.js?v=1.5';
 
 // Ridimensiona e comprime la planimetria per tenerla leggera nel database.
 async function prepareImage(file) {
