@@ -55,7 +55,7 @@ Quattro cifre si indovinano facilmente per tentativi: prima dell'uso reale scegl
 
 ## Uso
 
-**Admin:** premi **ADMIN**, inserisci la password, poi **Crea nuova Assemblea** (nome, abbreviativo circoscrizione, data, provincia, eventuale copia delle planimetrie di un'altra o caricamento da un file `.json`) oppure **Accedi a una esistente**. Ogni assemblea ha planimetrie, orari e numeri propri. La pagina è divisa in **Planimetrie/Settori** (disegno, file di configurazione, codice e QR), **Timer/Conteggi** e **Risultati/Esportazione** (mappe, parziali correggibili, PDF).
+**Admin:** premi **ADMIN**, inserisci la password, poi **Crea nuova Assemblea** (nome, abbreviativo circoscrizione, data, provincia, eventuale copia delle planimetrie di un'altra o caricamento da un file `.json`) oppure **Accedi a una esistente**. Ogni assemblea ha planimetrie, orari e numeri propri. La pagina è divisa in **Planimetrie/Settori** (disegno e file di configurazione), **Timer/Conteggi**, **Risultati/Esportazione** (mappe, parziali correggibili, PDF) e **Accesso Uscieri** (codice, QR e messaggio).
 
 **Chi conta:** apre il sito e scrive **Codice Assemblea** e **Nome Uomo chiave / Capitano**, oppure apre `indirizzo/#123456` (la prima volta chiede solo il nome).
 
@@ -67,7 +67,7 @@ Nella scheda **Planimetrie/Settori** puoi trascinare i tab per cambiare l'ordine
 
 ## Condividere l'accesso e cambiare codice
 
-In **Planimetrie/Settori**, sotto il codice: **Condividi** apre le app del dispositivo (mail, WhatsApp, messaggi…) con il messaggio pronto e il QR allegato. **Email**, **WhatsApp** e **Messaggi** mandano solo il testo con il link: per il QR usa **Scarica QR** e allegalo.
+Nella scheda **Accesso Uscieri** il messaggio è modificabile: **Condividi** (con il QR allegato, se il dispositivo lo permette) e **Copia messaggio** usano il testo modificato. Le modifiche non vengono salvate: ricaricando la pagina torna il testo standard, come con **Ripristina testo**. Ci sono anche **Copia link** e **Scarica QR**.
 
 **Cambia codice** sposta l'assemblea su un nuovo codice con planimetrie, orari e numeri; vecchio codice, link e QR smettono di funzionare. Non si può fare durante un conteggio. Ripubblica `database.rules.json` per conservare anche l'ora di inserimento dei numeri.
 

@@ -1,5 +1,5 @@
-// Messaggio di accesso per chi conta: condivisione dal dispositivo, mail, WhatsApp, SMS e QR.
-import { h, toast } from './ui.js?v=1.6';
+// Messaggio di accesso per chi conta: condivisione dal dispositivo, copia e QR.
+import { h, toast } from './ui.js?v=1.7';
 
 export function message(name, code, url) {
   const subject = `Accesso conteggio uscieri "${name}"`;
@@ -26,7 +26,8 @@ function qrPng(text) {
   return c.toDataURL('image/png');
 }
 
-export function shareBox({ name, code, url, copy }) {
+// draft conserva il testo modificato a mano anche quando il riquadro viene ridisegnato.
+export function shareBox({ name, code, url, copy, draft = {} }) {
   const m = message(name, code, url);
   const src = qrPng(url);
   const fileName = `qr-assemblea-${code}.png`;
@@ -34,26 +35,26 @@ export function shareBox({ name, code, url, copy }) {
   const bytes = Uint8Array.from(atob(src.split(',')[1]), c => c.charCodeAt(0));
   const file = new File([bytes], fileName, { type: 'image/png' });
 
+  const text = h('textarea', { class: 'message', rows: 12, 'aria-label': 'Messaggio da condividere',
+    oninput: () => { draft.text = text.value === m.full ? undefined : text.value; } });
+  text.value = draft.text ?? m.full;
+
   async function send() {
-    const data = { title: m.subject, text: m.full };
+    const data = { title: m.subject, text: text.value };
     if (navigator.canShare?.({ files: [file] })) data.files = [file];
     try { await navigator.share(data); }
     catch (e) { if (e.name !== 'AbortError') toast('Condivisione non riuscita: usa uno dei pulsanti sotto'); }
   }
-  const enc = encodeURIComponent;
-  const linkBtn = (label, href, extra = {}) => h('a', { class: 'button', href, ...extra }, label);
-
   return [
     h('img', { class: 'qr', src, alt: 'Codice QR del link' }),
     h('p', {}, h('a', { href: url }, url)),
-    navigator.share && h('p', {}, h('button', { type: 'button', class: 'primary', onclick: send }, 'Condividi')),
+    h('h4', {}, 'Messaggio (modificabile)'),
+    text,
     h('div', { class: 'row wrap actions' },
-      linkBtn('Email', `mailto:?subject=${enc(m.subject)}&body=${enc(m.body.replace(/\n/g, '\r\n'))}`),
-      linkBtn('WhatsApp', `https://wa.me/?text=${enc(m.full)}`, { target: '_blank', rel: 'noopener' }),
-      linkBtn('Messaggi', `sms:?&body=${enc(m.full)}`),
-      h('button', { type: 'button', onclick: () => copy(m.full, 'Messaggio copiato') }, 'Copia messaggio'),
+      navigator.share && h('button', { type: 'button', class: 'primary', onclick: send }, 'Condividi'),
       h('button', { type: 'button', onclick: () => copy(url) }, 'Copia link'),
-      linkBtn('Scarica QR', src, { download: fileName })),
-    h('details', {}, h('summary', {}, 'Anteprima messaggio'), h('pre', { class: 'preview' }, m.full))
+      h('button', { type: 'button', onclick: () => copy(text.value, 'Messaggio copiato') }, 'Copia messaggio'),
+      h('a', { class: 'button', href: src, download: fileName }, 'Scarica QR'),
+      h('button', { type: 'button', onclick: () => { draft.text = undefined; text.value = m.full; } }, 'Ripristina testo'))
   ].filter(Boolean);
 }

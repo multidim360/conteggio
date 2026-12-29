@@ -1,11 +1,11 @@
-import { h, toast, totals, ago, planMap, colorOf, PALETTE, planTab, sortableTabs } from './ui.js?v=1.6';
-import { phase, listSchedules, whenShort } from './schedule.js?v=1.6';
-import { isDemo, randomId } from './store.js?v=1.6';
-import { reportPdf } from './pdf.js?v=1.6';
-import { buildConfig, parseConfig, jsonName } from './backup.js?v=1.6';
-import { cropDialog, cropSectors, cutImage } from './crop.js?v=1.6';
-import { shareBox } from './share.js?v=1.6';
-import { codeFields, CODE_HELP, NAME_MAX } from './home.js?v=1.6';
+import { h, toast, totals, ago, planMap, colorOf, PALETTE, planTab, sortableTabs } from './ui.js?v=1.7';
+import { phase, listSchedules, whenShort } from './schedule.js?v=1.7';
+import { isDemo, randomId } from './store.js?v=1.7';
+import { reportPdf } from './pdf.js?v=1.7';
+import { buildConfig, parseConfig, jsonName } from './backup.js?v=1.7';
+import { cropDialog, cropSectors, cutImage } from './crop.js?v=1.7';
+import { shareBox } from './share.js?v=1.7';
+import { codeFields, CODE_HELP, NAME_MAX } from './home.js?v=1.7';
 
 // Ridimensiona e comprime la planimetria per tenerla leggera nel database.
 async function prepareImage(file) {
@@ -221,7 +221,7 @@ export async function adminView(root, store, event) {
     } catch (e) { toast('File non importato: ' + e.message); }
   } });
 
-  // ---- Tre schede: planimetrie (disegno e file), timer, risultati (numeri ed esportazione)
+  // ---- Quattro schede: planimetrie (disegno e file), timer, risultati (numeri ed esportazione), accesso uscieri
   let section = 'plans';
   const countBox = h('div', { hidden: true }, timer);
   const planBox = h('div', {},
@@ -231,8 +231,9 @@ export async function adminView(root, store, event) {
         h('button', { onclick: exportConfig }, 'Esporta configurazione'),
         h('button', { onclick: () => jsonFile.click() }, 'Importa configurazione'))),
     tabs, tools,
-    h('div', { class: 'columns' }, h('div', {}, map), side),
-    share);
+    h('div', { class: 'columns' }, h('div', {}, map), side));
+  const accessBox = h('div', { hidden: true }, share);
+  const draftMessage = {};
 
   // Risultati: tutte le planimetrie con mappa, parziali e valori dei settori, correggibili anche dopo la chiusura.
   let reportId = null, built = null;
@@ -327,7 +328,8 @@ export async function adminView(root, store, event) {
   }
 
   const sectionBtns = [['plans', ['Planimetrie/', h('wbr'), 'Settori']], ['count', ['Timer/', h('wbr'), 'Conteggi']],
-    ['report', ['Risultati/', h('wbr'), 'Esportazione']]].map(([key, label]) =>
+    ['report', ['Risultati/', h('wbr'), 'Esportazione']],
+    ['access', ['Accesso ', h('wbr'), 'Uscieri']]].map(([key, label]) =>
     h('button', { type: 'button', 'data-section': key, onclick: () => { section = key; reportId = selected = draft = null; render(); } }, label));
   // ---- Nome dell'assemblea
   const title = h('h2', {}, event.name);
@@ -352,7 +354,7 @@ export async function adminView(root, store, event) {
       nameI.focus();
     } }, 'Modifica nome'),
     h('button', { type: 'button', onclick: () => { location.hash = '#admin'; } }, 'Cambia assemblea'));
-  root.replaceChildren(jsonFile, head, renameForm, h('nav', { class: 'sections' }, sectionBtns), planBox, countBox, reportBox, file);
+  root.replaceChildren(jsonFile, head, renameForm, h('nav', { class: 'sections' }, sectionBtns), planBox, countBox, reportBox, accessBox, file);
 
   function finishDraft() {
     if (draft.length < 3) return toast('Servono almeno 3 punti');
@@ -485,13 +487,14 @@ export async function adminView(root, store, event) {
       return;
     }
     share.replaceChildren(h('h3', {}, 'Accesso per chi conta'), info, codeForm(),
-      ...shareBox({ name: event.name, code: event.code, url: link(), copy }));
+      ...shareBox({ name: event.name, code: event.code, url: link(), copy, draft: draftMessage }));
   }
 
   function render() {
     countBox.hidden = section !== 'count';
     planBox.hidden = section !== 'plans';
     reportBox.hidden = section !== 'report';
+    accessBox.hidden = section !== 'access';
     sectionBtns.forEach(b => b.classList.toggle('active', b.dataset.section === section));
     renderSchedules();
     const t = totals(state);
