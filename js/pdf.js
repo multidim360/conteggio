@@ -15,7 +15,7 @@ export function reportPdf(counts, now, title) {
   const newPage = () => {
     ops = []; pages.push(ops); y = PAGE_H - 60;
     text(LEFT, 'Riepilogo conteggi presenze', 18, true); y -= 18;
-    if (title) { text(LEFT, title.slice(0, 80), 12); y -= 15; }
+    for (const row of title ? title.match(/.{1,75}(\s|$)|.{1,75}/g) : []) { text(LEFT, row.trim(), 12); y -= 15; }
     text(LEFT, `Generato il ${new Date(now).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' })}`, 9); y -= 34;
   };
   const time = ms => new Date(ms).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });

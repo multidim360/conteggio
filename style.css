@@ -103,6 +103,8 @@ details[open] > summary { margin-bottom:8px; }
 .error { color:var(--bad); font-weight:700; }
 .eventhead { display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:12px; }
 .eventhead h2 { margin:0; }
+.eventhead > div:first-child { flex:1 1 240px; min-width:0; overflow-wrap:anywhere; }
+textarea { font:inherit; color:inherit; background:var(--card); border:1px solid var(--line); border-radius:8px; padding:9px 14px; width:100%; resize:vertical; }
 .eventhead > div:last-child { display:flex; align-items:center; gap:8px; }
 .choices { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:16px; }
 .code { font-size:24px; letter-spacing:1px; white-space:nowrap; display:inline-block; }

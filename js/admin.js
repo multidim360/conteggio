@@ -1,11 +1,11 @@
-import { h, toast, totals, ago, planMap, colorOf, PALETTE, planTab, sortableTabs } from './ui.js?v=1.5';
-import { phase, listSchedules, whenShort } from './schedule.js?v=1.5';
-import { isDemo, randomId } from './store.js?v=1.5';
-import { reportPdf } from './pdf.js?v=1.5';
-import { buildConfig, parseConfig, jsonName } from './backup.js?v=1.5';
-import { cropDialog, cropSectors, cutImage } from './crop.js?v=1.5';
-import { shareBox } from './share.js?v=1.5';
-import { codeFields, CODE_HELP } from './home.js?v=1.5';
+import { h, toast, totals, ago, planMap, colorOf, PALETTE, planTab, sortableTabs } from './ui.js?v=1.6';
+import { phase, listSchedules, whenShort } from './schedule.js?v=1.6';
+import { isDemo, randomId } from './store.js?v=1.6';
+import { reportPdf } from './pdf.js?v=1.6';
+import { buildConfig, parseConfig, jsonName } from './backup.js?v=1.6';
+import { cropDialog, cropSectors, cutImage } from './crop.js?v=1.6';
+import { shareBox } from './share.js?v=1.6';
+import { codeFields, CODE_HELP, NAME_MAX } from './home.js?v=1.6';
 
 // Ridimensiona e comprime la planimetria per tenerla leggera nel database.
 async function prepareImage(file) {
@@ -329,10 +329,30 @@ export async function adminView(root, store, event) {
   const sectionBtns = [['plans', ['Planimetrie/', h('wbr'), 'Settori']], ['count', ['Timer/', h('wbr'), 'Conteggi']],
     ['report', ['Risultati/', h('wbr'), 'Esportazione']]].map(([key, label]) =>
     h('button', { type: 'button', 'data-section': key, onclick: () => { section = key; reportId = selected = draft = null; render(); } }, label));
+  // ---- Nome dell'assemblea
+  const title = h('h2', {}, event.name);
+  const nameI = h('textarea', { maxlength: NAME_MAX, rows: 3, required: true, 'aria-label': 'Nome dell\'assemblea',
+    onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); renameForm.requestSubmit(); } } });
+  const renameForm = h('form', { class: 'card', hidden: true, onsubmit: e => {
+    e.preventDefault();
+    const name = nameI.value.replace(/\s+/g, ' ').trim().slice(0, NAME_MAX);
+    if (!name) return toast('Scrivi il nome dell\'assemblea');
+    renameForm.hidden = true;
+    run(event.rename(name).then(() => toast('Nome modificato')));
+  } },
+    h('label', {}, `Nome dell'assemblea (massimo ${NAME_MAX} caratteri)`, nameI),
+    h('div', { class: 'row wrap' },
+      h('button', { class: 'primary' }, 'Salva nome'),
+      h('button', { type: 'button', onclick: () => { renameForm.hidden = true; } }, 'Annulla')));
   const head = h('div', { class: 'eventhead' },
-    h('div', {}, h('h2', {}, event.name), h('span', { class: 'muted' }, `Codice ${event.code}`)),
+    h('div', {}, title, h('span', { class: 'muted' }, `Codice ${event.code}`)),
+    h('button', { type: 'button', onclick: () => {
+      nameI.value = event.name;
+      renameForm.hidden = false;
+      nameI.focus();
+    } }, 'Modifica nome'),
     h('button', { type: 'button', onclick: () => { location.hash = '#admin'; } }, 'Cambia assemblea'));
-  root.replaceChildren(jsonFile, head, h('nav', { class: 'sections' }, sectionBtns), planBox, countBox, reportBox, file);
+  root.replaceChildren(jsonFile, head, renameForm, h('nav', { class: 'sections' }, sectionBtns), planBox, countBox, reportBox, file);
 
   function finishDraft() {
     if (draft.length < 3) return toast('Servono almeno 3 punti');
@@ -531,6 +551,12 @@ export async function adminView(root, store, event) {
       render();
       tick();
     }, e => toast(e.message)));
+  // Il nome può cambiare anche da un altro amministratore.
+  stops.push(store.on('info', v => {
+    if (!v || v.name === event.name) return;
+    event.name = title.textContent = v.name;
+    renderShare();
+  }, e => toast(e.message)));
   tick();
   const iv = setInterval(tick, 250);
   return () => { clearInterval(iv); closeCrop?.(); stops.forEach(s => s()); };

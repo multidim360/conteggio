@@ -1,9 +1,10 @@
 // Schermate di ingresso: codice e nome per chi conta, password e scelta dell'assemblea per l'admin.
-import { h, toast } from './ui.js?v=1.5';
-import { parseConfig } from './backup.js?v=1.5';
+import { h, toast } from './ui.js?v=1.6';
+import { parseConfig } from './backup.js?v=1.6';
 
 const NAME = 'conta-presenze-nome';
 // Codice: AAMMGG-CIRCOSCRIZIONE-PROVINCIA (es. 270115-MAR02-BO). Restano validi i vecchi codici numerici.
+export const NAME_MAX = 200; // caratteri del nome dell'assemblea
 export const isCode = v => /^([0-9]{4,8}|[0-9]{6}-[A-Z0-9]{5}-[A-Z]{2})$/.test(v);
 // Accetta il codice scritto in minuscolo, con spazi o senza trattini.
 export function normalizeCode(v) {
@@ -129,7 +130,7 @@ export async function chooserView(root, store) {
   };
 
   function createForm() {
-    const nameI = h('input', { maxlength: 80, required: true, placeholder: 'Es. Assemblea di primavera' });
+    const nameI = h('input', { maxlength: NAME_MAX, required: true, placeholder: 'Es. Assemblea di primavera' });
     const fields = codeFields();
     const from = h('select', {},
       h('option', { value: '' }, 'Nessuna: le carico dopo'),
@@ -153,7 +154,7 @@ export async function chooserView(root, store) {
     const button = h('button', { class: 'primary' }, 'Crea');
     const form = h('form', { class: 'card', onsubmit: async e => {
       e.preventDefault();
-      const code = fields.value(), name = nameI.value.trim().slice(0, 80);
+      const code = fields.value(), name = nameI.value.trim().slice(0, NAME_MAX);
       if (!code) return toast(CODE_HELP);
       if (!name) return toast('Scrivi il nome dell\'assemblea');
       if (from.value === 'file' && !fileI.files[0]) return toast('Scegli il file .json');

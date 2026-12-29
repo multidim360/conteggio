@@ -11,7 +11,7 @@ def must(src, old, new):
 
 store = read('js/store.js')
 store = store[:store.index('async function firebaseStore()')] + store[store.index('function demoStore()'):]
-store = must(store, "import { firebaseConfig } from './config.js?v=1.5';", "const firebaseConfig = {};")
+store = must(store, "import { firebaseConfig } from './config.js?v=1.6';", "const firebaseConfig = {};")
 store = must(store, "const SDK = 'https://www.gstatic.com/firebasejs/13.5.0';\n", "")
 store = must(store, "export const createStore = () => isDemo ? Promise.resolve(demoStore()) : firebaseStore();",
              "export const createStore = () => Promise.resolve(demoStore());")

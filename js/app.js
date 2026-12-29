@@ -1,8 +1,8 @@
-import { createStore, scope, isDemo, persistent } from './store.js?v=1.5';
-import { h } from './ui.js?v=1.5';
-import { userView } from './user.js?v=1.5';
-import { adminView } from './admin.js?v=1.5';
-import { homeView, loginView, chooserView, savedName, isCode, changeCode } from './home.js?v=1.5';
+import { createStore, scope, isDemo, persistent } from './store.js?v=1.6';
+import { h } from './ui.js?v=1.6';
+import { userView } from './user.js?v=1.6';
+import { adminView } from './admin.js?v=1.6';
+import { homeView, loginView, chooserView, savedName, isCode, changeCode } from './home.js?v=1.6';
 
 const root = document.getElementById('app');
 const banner = document.getElementById('banner');
@@ -43,6 +43,7 @@ async function route() {
       const info = isCode(extra || '') && await store.get(`index/${extra}`);
       if (mine !== turn) return;
       if (info) cleanup = await adminView(view, scope(store, extra), { code: extra, name: info.name,
+        rename: name => store.update({ [`index/${extra}/name`]: name, [`events/${extra}/info/name`]: name }),
         changeCode: async to => { await changeCode(store, extra, to); location.hash = `#admin/${to}`; } });
       else await chooserView(view, store);
     } else if (isCode(page)) {
