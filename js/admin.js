@@ -1,12 +1,12 @@
-import { h, toast, totals, ago, planMap, colorOf, PALETTE, planTab, sortableTabs } from './ui.js?v=2.1';
-import { phase, listSchedules, whenShort, defaultNote, noteOf } from './schedule.js?v=2.1';
-import { isDemo, randomId } from './store.js?v=2.1';
-import { reportPdf } from './pdf.js?v=2.1';
-import { buildConfig, parseConfig, jsonName } from './backup.js?v=2.1';
-import { cropDialog, cropSectors, cutImage } from './crop.js?v=2.1';
-import { shareBox } from './share.js?v=2.1';
-import { specialPanel } from './special.js?v=2.1';
-import { codeFields, CODE_HELP, NAME_MAX } from './home.js?v=2.1';
+import { h, toast, totals, ago, planMap, colorOf, PALETTE, planTab, sortableTabs } from './ui.js?v=2.2';
+import { phase, listSchedules, whenShort, defaultNote, noteOf } from './schedule.js?v=2.2';
+import { isDemo, randomId } from './store.js?v=2.2';
+import { reportPdf } from './pdf.js?v=2.2';
+import { buildConfig, parseConfig, jsonName } from './backup.js?v=2.2';
+import { cropDialog, cropSectors, cutImage } from './crop.js?v=2.2';
+import { shareBox } from './share.js?v=2.2';
+import { specialPanel } from './special.js?v=2.2';
+import { codeFields, CODE_HELP, NAME_MAX } from './home.js?v=2.2';
 
 // Ridimensiona e comprime la planimetria per tenerla leggera nel database.
 async function prepareImage(file) {
@@ -57,18 +57,19 @@ export async function adminView(root, store, event) {
   const share = h('section', { class: 'card' });
   let editing = null, phaseKey = '';
   // ---- Orari dei conteggi (il pannello è costruito una volta sola, così non si perde quello che si digita)
-  const fStart = h('input', { type: 'datetime-local', required: true });
+  const fDate = h('input', { type: 'date', required: true });
+  const fTime = h('input', { type: 'time', required: true });
   const fMin = h('input', { type: 'number', min: 1, max: 1440, step: 1, inputmode: 'numeric', required: true });
   const fShow = h('input', { type: 'datetime-local', required: true });
   const fTitle = h('h3');
-  // La nota segue l'orario di inizio finché non viene scritta a mano.
-  const fNote = h('input', { maxlength: 60, oninput: () => { fNote.dataset.edited = '1'; } });
+  // La nota segue l'ora di inizio (anche senza data) finché non viene scritta a mano; svuotandola torna automatica.
+  const fNote = h('input', { maxlength: 60, oninput: () => { fNote.dataset.edited = fNote.value ? '1' : ''; } });
   const qNote = h('input', { maxlength: 60, oninput: () => { qNote.dataset.edited = '1'; } });
   const suggest = () => {
-    const ms = new Date(fStart.value).getTime();
-    if (!fNote.dataset.edited) fNote.value = Number.isFinite(ms) ? defaultNote(ms) : '';
+    if (!fNote.dataset.edited) fNote.value = fTime.value ? defaultNote(new Date(`2000-01-01T${fTime.value}`).getTime()) : '';
   };
-  fStart.addEventListener('input', suggest);
+  fTime.addEventListener('input', suggest);
+  fTime.addEventListener('change', suggest);
   const local = ms => new Date(ms - new Date(ms).getTimezoneOffset() * 60000).toISOString().slice(0, 16);
   const closeForm = () => { form.hidden = true; editing = null; };
   const overlap = (start, end, skip) => listSchedules(state.schedules).find(c => c.id !== skip && start < c.end && end > c.start);
@@ -97,7 +98,7 @@ export async function adminView(root, store, event) {
     const now = store.now();
     editing = c?.id ?? null;
     fTitle.textContent = c ? 'Modifica orario conteggio' : 'Nuovo orario conteggio';
-    fStart.value = c ? local(c.start) : '';
+    [fDate.value, fTime.value] = c ? local(c.start).split('T') : ['', ''];
     fMin.value = c ? Math.max(1, Math.round((c.end - c.start) / 60000)) : 15;
     fShow.value = local(c?.show ?? now);
     // Una nota diversa da quella proposta resta anche se si cambia l'orario.
@@ -105,11 +106,11 @@ export async function adminView(root, store, event) {
     fNote.dataset.edited = c && noteOf(c) !== defaultNote(c.start) ? '1' : '';
     quick.hidden = true;
     form.hidden = false;
-    fStart.focus();
+    fDate.focus();
   }
   const form = h('form', { class: 'card', hidden: true, onsubmit: e => {
     e.preventDefault();
-    const start = new Date(fStart.value).getTime(), show = new Date(fShow.value).getTime();
+    const start = new Date(`${fDate.value}T${fTime.value}`).getTime(), show = new Date(fShow.value).getTime();
     const min = Number(fMin.value), end = start + min * 60000;
     if (!Number.isFinite(start) || !Number.isFinite(show)) return toast('Inserisci data e ora');
     if (!Number.isInteger(min) || min < 1 || min > 1440) return toast('La durata va da 1 a 1440 minuti');
@@ -123,7 +124,8 @@ export async function adminView(root, store, event) {
   } },
     fTitle,
     h('div', { class: 'grid2' },
-      h('label', {}, 'Data e ora di inizio', fStart),
+      h('label', {}, 'Data di inizio', fDate),
+      h('label', {}, 'Ora di inizio', fTime),
       h('label', {}, 'Durata (minuti)', fMin),
       h('label', {}, 'Mostra il messaggio agli utenti dal', fShow),
       h('label', {}, 'Nota', fNote)),

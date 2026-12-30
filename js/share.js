@@ -1,5 +1,5 @@
 // Messaggio di accesso per chi conta: condivisione dal dispositivo, copia e QR.
-import { h, toast } from './ui.js?v=2.1';
+import { h, toast } from './ui.js?v=2.2';
 
 export function accessMessage(name, code, url) {
   const subject = `Accesso conteggio uscieri "${name}"`;
