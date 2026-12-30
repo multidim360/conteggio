@@ -1,10 +1,10 @@
-import { createStore, scope, isDemo, persistent } from './store.js?v=2.7';
-import { h } from './ui.js?v=2.7';
-import { userView } from './user.js?v=2.7';
-import { adminView } from './admin.js?v=2.7';
-import { homeView, loginView, managerView, chooserView, savedName, isCode, changeCode } from './home.js?v=2.7';
+import { createStore, scope, isDemo, persistent } from './store.js?v=2.8';
+import { h } from './ui.js?v=2.8';
+import { userView } from './user.js?v=2.8';
+import { adminView } from './admin.js?v=2.8';
+import { homeView, loginView, managerView, chooserView, savedName, isCode, changeCode } from './home.js?v=2.8';
 
-import { activityLogger, logView } from './log.js?v=2.7';
+import { activityLogger, addLog, logView } from './log.js?v=2.8';
 
 const root = document.getElementById('app');
 const logBtn = document.getElementById('logbtn');
@@ -15,7 +15,7 @@ const adminBtn = document.getElementById('adminbtn');
 const go = hash => { if (location.hash === hash) route(); else location.hash = hash; };
 async function leaveAdmin() {
   stop(); stop = () => {}; // prima si chiudono le letture da amministratore
-  try { await store.logout(); } catch (e) { console.error(e); }
+  try { if (await store.isAdmin()) await addLog(store, 'generale', 'Admin', 'Admin', 'Uscita dall\'area Admin'); await store.logout(); } catch (e) { console.error(e); }
   go(userHash);
 }
 adminBtn.addEventListener('click', () => { if (location.hash.startsWith('#admin')) leaveAdmin(); else go('#admin'); });
@@ -112,7 +112,7 @@ async function route() {
           };
         }
         cleanup = () => { stopLog?.(); stopView(); logged.close(); };
-      } else await chooserView(view, store);
+      } else cleanup = await chooserView(view, store);
     } else if (page === 'speciale') {
       return await specialRoute(view, extra, key, mine);
     } else if (page === 'manager') {

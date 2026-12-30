@@ -1,6 +1,7 @@
 // Schermate di ingresso: codice e nome per chi conta, password e scelta dell'assemblea per l'admin.
-import { h, toast } from './ui.js?v=2.7';
-import { parseConfig } from './backup.js?v=2.7';
+import { h, toast } from './ui.js?v=2.8';
+import { addLog, logView } from './log.js?v=2.8';
+import { parseConfig } from './backup.js?v=2.8';
 
 const NAME = 'conta-presenze-nome';
 // Codice: AAMMGG-CIRCOSCRIZIONE-PROVINCIA (es. 270115-MAR02-BO). Restano validi i vecchi codici numerici.
@@ -68,7 +69,7 @@ export function loginView(root, store, done, cancel) {
   const pass = h('input', { type: 'password', placeholder: 'Password', 'aria-label': 'Password', required: true, autocomplete: 'current-password' });
   root.replaceChildren(h('form', { class: 'card login', onsubmit: async e => {
     e.preventDefault();
-    try { await store.login(pass.value); done(); }
+    try { await store.login(pass.value); addLog(store, 'generale', 'Admin', 'Admin', 'Accesso all\'area Admin'); done(); }
     catch { pass.value = ''; toast('Password non corretta'); }
   } }, h('h2', {}, 'Accesso ADMIN'), pass,
     h('button', { class: 'primary' }, 'Entra'),
@@ -238,6 +239,7 @@ export async function chooserView(root, store) {
           for (const key of ['plans', 'images', 'sectors']) changes[`events/${code}/${key}`] = await store.get(base + key);
         }
         await store.update(changes);
+        addLog(store, code, 'Admin', 'Admin', `Creata l'assemblea "${name}"`);
         open(code);
       } catch (e) { button.disabled = false; toast('Assemblea non creata: ' + e.message); }
     } },
@@ -285,7 +287,8 @@ export async function chooserView(root, store) {
           try {
             await store.update({ [`index/${a.code}`]: null, [`events/${a.code}`]: null });
             await store.set(`grants/${a.code}`, null).catch(console.error);
-            await store.set(`logs/${a.code}`, null).catch(console.error);
+            // Il registro resta: deve comparire anche l'eliminazione.
+            await addLog(store, a.code, 'Admin', 'Admin', `Eliminata l'assemblea "${a.name}"`);
             await load();
             filters();
             existing();
@@ -297,5 +300,13 @@ export async function chooserView(root, store) {
   filters();
   existing();
   const create = h('button', { type: 'button', onclick: () => { createForm(); box.scrollIntoView(); } }, 'Crea nuova Assemblea');
-  root.replaceChildren(filterBox, listBox, h('div', { class: 'newevent' }, create), box);
+  const logBox = h('div', { class: 'allog', hidden: true });
+  let stopLog = null;
+  const toggle = h('button', { type: 'button', class: 'logtoggle', onclick: () => {
+    if (stopLog) { stopLog(); stopLog = null; } else stopLog = logView(logBox, store);
+    logBox.hidden = !stopLog;
+    toggle.textContent = stopLog ? 'Nascondi Log' : 'Mostra Log';
+  } }, 'Mostra Log');
+  root.replaceChildren(filterBox, listBox, h('div', { class: 'newevent' }, toggle, create), box, logBox);
+  return () => stopLog?.();
 }

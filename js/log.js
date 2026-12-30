@@ -1,14 +1,16 @@
 // Registro attività: ogni voce è { ts, who, role, action } in logs/<codice>. Lo legge solo l'admin.
-import { h, toast } from './ui.js?v=2.7';
-import { randomId } from './store.js?v=2.7';
-import { whenShort } from './schedule.js?v=2.7';
+import { h, toast } from './ui.js?v=2.8';
+import { randomId } from './store.js?v=2.8';
+import { whenShort } from './schedule.js?v=2.8';
+
+export const addLog = (store, code, who, role, action) => store.set(`logs/${code}/${randomId(20)}`,
+  { ts: store.stamp(), who: String(who).slice(0, 60), role, action: action.slice(0, 200) }).catch(console.error);
 
 // Avvolge l'archivio dell'assemblea: ogni modifica riuscita lascia una riga nel registro.
 export function activityLogger(store, scoped, code, who, role) {
   const data = { sectors: {}, plans: {}, schedules: {} };
   const stops = Object.keys(data).map(k => scoped.on(k, v => { data[k] = v || {}; }, console.error));
-  const log = action => store.set(`logs/${code}/${randomId(20)}`,
-    { ts: store.stamp(), who: String(who).slice(0, 60), role, action: action.slice(0, 200) }).catch(console.error);
+  const log = action => addLog(store, code, who, role, action);
   const sector = id => `settore "${data.sectors[id]?.name || '?'}"`;
   const plan = id => `piano "${data.plans[id]?.name || '?'}"`;
   const count = (id, v) => { const c = v || data.schedules[id]; return c?.start ? `conteggio del ${whenShort(c.start, 0)}` : 'conteggio'; };
@@ -62,13 +64,16 @@ export function activityLogger(store, scoped, code, who, role) {
   };
 }
 
+// Senza codice mostra le attività di tutte le assemblee insieme.
 export function logView(box, store, code) {
   const list = h('ul', { class: 'loglist' });
   const when = ms => new Date(ms).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'medium' });
   box.replaceChildren(h('section', { class: 'card' }, h('h3', {}, 'Log attività'), list));
-  return store.on(`logs/${code}`, v => {
-    const rows = Object.values(v || {}).sort((a, b) => b.ts - a.ts).slice(0, 500);
-    list.replaceChildren(...(rows.length ? rows.map(r => h('li', {}, `${when(r.ts)} - ${r.who} (${r.role}) - ${r.action}`))
+  return store.on(code ? `logs/${code}` : 'logs', v => {
+    const all = code ? Object.values(v || {})
+      : Object.entries(v || {}).flatMap(([c, items]) => Object.values(items).map(r => ({ ...r, code: c === 'generale' ? '' : c })));
+    const rows = all.sort((a, b) => b.ts - a.ts).slice(0, 500);
+    list.replaceChildren(...(rows.length ? rows.map(r => h('li', {}, `${when(r.ts)} - ${r.who} (${r.role}) - ${r.action}${r.code ? ` · ${r.code}` : ''}`))
       : [h('li', { class: 'muted' }, 'Nessuna attività registrata.')]));
   }, () => toast('Log non disponibile: pubblica il nuovo database.rules.json in Firebase.'));
 }

@@ -135,3 +135,6 @@ a.button { display:inline-flex; align-items:center; min-height:44px; padding:9px
 .loglist { list-style:none; margin:0; padding:0; }
 .loglist li { padding:8px 0; border-bottom:1px solid var(--line); overflow-wrap:anywhere; }
 [hidden] { display:none !important; }
+.newevent { justify-content:space-between; align-items:center; }
+button.logtoggle { background:#b45309; border-color:#b45309; color:#fff; }
+.allog .card { max-height:60vh; overflow:auto; }
