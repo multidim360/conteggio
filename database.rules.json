@@ -136,6 +136,31 @@
           ".validate": false
         }
       }
+    },
+    "logs": {
+      "$code": {
+        ".read": "auth != null && (root.child('secret/adminPassword').exists() && root.child('adminKeys/' + auth.uid).val() === root.child('secret/adminPassword').val())",
+        ".write": "auth != null && (root.child('secret/adminPassword').exists() && root.child('adminKeys/' + auth.uid).val() === root.child('secret/adminPassword').val())",
+        "$id": {
+          ".write": "auth != null && !data.exists() && newData.exists() && (root.child('members/' + auth.uid + '/code').val() === $code || (root.child('guests/' + auth.uid + '/key').exists() && root.child('guests/' + auth.uid + '/code').val() === $code && root.child('grants/' + $code + '/' + root.child('guests/' + auth.uid + '/key').val()).exists()))",
+          ".validate": "newData.hasChildren(['ts', 'who', 'role', 'action'])",
+          "ts": {
+            ".validate": "newData.isNumber() && newData.val() <= now"
+          },
+          "who": {
+            ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 60"
+          },
+          "role": {
+            ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 10"
+          },
+          "action": {
+            ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 200"
+          },
+          "$other": {
+            ".validate": false
+          }
+        }
+      }
     }
   }
 }

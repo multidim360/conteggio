@@ -1,12 +1,12 @@
-import { h, toast, totals, ago, planMap, colorOf, PALETTE, planTab, sortableTabs } from './ui.js?v=2.6';
-import { phase, listSchedules, whenShort, defaultNote, noteOf } from './schedule.js?v=2.6';
-import { isDemo, randomId } from './store.js?v=2.6';
-import { reportPdf } from './pdf.js?v=2.6';
-import { buildConfig, parseConfig, jsonName } from './backup.js?v=2.6';
-import { cropDialog, cropSectors, cutImage } from './crop.js?v=2.6';
-import { shareBox } from './share.js?v=2.6';
-import { specialPanel } from './special.js?v=2.6';
-import { codeFields, CODE_HELP, NAME_MAX } from './home.js?v=2.6';
+import { h, toast, totals, ago, planMap, colorOf, PALETTE, planTab, sortableTabs } from './ui.js?v=2.7';
+import { phase, listSchedules, whenShort, defaultNote, noteOf } from './schedule.js?v=2.7';
+import { isDemo, randomId } from './store.js?v=2.7';
+import { reportPdf } from './pdf.js?v=2.7';
+import { buildConfig, parseConfig, jsonName } from './backup.js?v=2.7';
+import { cropDialog, cropSectors, cutImage } from './crop.js?v=2.7';
+import { shareBox } from './share.js?v=2.7';
+import { specialPanel } from './special.js?v=2.7';
+import { codeFields, CODE_HELP, NAME_MAX } from './home.js?v=2.7';
 
 // Ridimensiona e comprime la planimetria per tenerla leggera nel database.
 async function prepareImage(file) {
@@ -158,7 +158,7 @@ export async function adminView(root, store, event) {
 
   function exportPdf() {
     const now = store.now(), data = reportData(now);
-    if (data.length) download(reportPdf(data, now, event.name), pdfName(now));
+    if (data.length) { download(reportPdf(data, now, event.name), pdfName(now)); store.log('Scaricato il PDF riepilogo'); }
   }
 
   const shareTitle = () => `Allego i risultati del conteggio "${event.name}"`;
@@ -178,6 +178,7 @@ export async function adminView(root, store, event) {
     const blob = reportPdf(data, now, event.name), name = pdfName(now);
     const file = new File([blob], name, { type: 'application/pdf' });
     const text = shareText.value;
+    store.log('Condivisione dei risultati');
     if (navigator.canShare?.({ files: [file] })) {
       try { await navigator.share({ title: shareTitle(), text, files: [file] }); }
       catch (e) { if (e.name !== 'AbortError') toast('Condivisione non riuscita: scarica il PDF e allegalo a mano'); }
@@ -202,6 +203,7 @@ export async function adminView(root, store, event) {
       rows.push(`TOTALE: ${c.total} (${c.counted} di ${c.sectors} settori)`);
     }
     copy(rows.join('\n'), 'Risultati copiati');
+    store.log('Copiati i risultati negli appunti');
   }
 
   function renderSchedules() {
@@ -270,6 +272,7 @@ export async function adminView(root, store, event) {
       for (const id of Object.keys(state.plans)) imgs[id] = await store.get(`images/${id}`);
       const sectors = Object.fromEntries(Object.entries(state.sectors).filter(([, s]) => state.plans[s.planId]));
       download(new Blob([buildConfig(state.plans, imgs, sectors)], { type: 'application/json' }), fileName);
+      store.log('Esportata la configurazione');
     } catch (e) { toast('Esportazione non riuscita: ' + e.message); }
   }
   const jsonFile = h('input', { type: 'file', accept: '.json,application/json', id: 'jsonfile', hidden: true, onchange: async () => {

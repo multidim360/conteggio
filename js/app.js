@@ -1,10 +1,13 @@
-import { createStore, scope, isDemo, persistent } from './store.js?v=2.6';
-import { h } from './ui.js?v=2.6';
-import { userView } from './user.js?v=2.6';
-import { adminView } from './admin.js?v=2.6';
-import { homeView, loginView, managerView, chooserView, savedName, isCode, changeCode } from './home.js?v=2.6';
+import { createStore, scope, isDemo, persistent } from './store.js?v=2.7';
+import { h } from './ui.js?v=2.7';
+import { userView } from './user.js?v=2.7';
+import { adminView } from './admin.js?v=2.7';
+import { homeView, loginView, managerView, chooserView, savedName, isCode, changeCode } from './home.js?v=2.7';
+
+import { activityLogger, logView } from './log.js?v=2.7';
 
 const root = document.getElementById('app');
+const logBtn = document.getElementById('logbtn');
 const banner = document.getElementById('banner');
 let stop = () => {}, turn = 0, store, homeError = '';
 let userHash = ''; // dove si torna uscendo da Admin
@@ -22,10 +25,14 @@ function message(title, text) {
   root.replaceChildren(h('div', { class: 'card' }, h('h2', {}, title), h('p', {}, text)));
 }
 
-const grantsApi = code => ({
+const grantsApi = (code, log) => ({
   on: (cb, onError) => store.on(`grants/${code}`, cb, onError),
-  set: (id, v) => store.set(`grants/${code}/${id}`, v),
-  remove: id => store.set(`grants/${code}/${id}`, null)
+  set: async (id, v) => { await store.set(`grants/${code}/${id}`, v); log(`Salvato l'accesso del responsabile "${v.name}"`); },
+  remove: async id => {
+    const old = await store.get(`grants/${code}/${id}`);
+    await store.set(`grants/${code}/${id}`, null);
+    log(`Rimosso un codice di accesso di "${old?.name || '?'}"`);
+  }
 });
 
 // Accesso speciale: il link contiene codice e chiave; i permessi arrivano dal database.
@@ -46,9 +53,12 @@ async function specialRoute(view, code = '', key = '', mine) {
     if (!grant) return denied();
     const box = h('div');
     root.replaceChildren(box);
-    const stopView = await adminView(box, scope(store, code), { code, name: info?.name || code, guest: grant,
-      grants: grant.manage && grantsApi(code) });
-    if (current !== run || mine !== turn) stopView(); else cleanup = stopView;
+    const logged = activityLogger(store, scope(store, code), code, grant.name, 'Manager');
+    logged.enter();
+    const stopView = await adminView(box, logged, { code, name: info?.name || code, guest: grant,
+      grants: grant.manage && grantsApi(code, logged.log) });
+    const close = () => { stopView(); logged.close(); };
+    if (current !== run || mine !== turn) close(); else cleanup = close;
   }, denied);
   stop = () => { run++; unwatch(); cleanup(); };
 }
@@ -63,6 +73,8 @@ async function route() {
   const view = h('div');
   if (!admin) userHash = location.hash;
   adminBtn.textContent = admin ? 'Esci da Admin' : 'ADMIN';
+  logBtn.hidden = true;
+  logBtn.textContent = 'Mostra Log';
   root.replaceChildren(view);
   const home = (code, error) => homeView(view, code, error, c => go(`#${c}`));
   try {
@@ -74,11 +86,33 @@ async function route() {
       }
       const info = isCode(extra || '') && await store.get(`index/${extra}`);
       if (mine !== turn) return;
-      if (info) cleanup = await adminView(view, scope(store, extra), { code: extra, name: info.name,
-        grants: grantsApi(extra),
-        rename: name => store.update({ [`index/${extra}/name`]: name, [`events/${extra}/info/name`]: name }),
-        changeCode: async to => { await changeCode(store, extra, to); location.hash = `#admin/${to}`; } });
-      else await chooserView(view, store);
+      if (info) {
+        const logged = activityLogger(store, scope(store, extra), extra, 'Admin', 'Admin');
+        logged.enter();
+        const stopView = await adminView(view, logged, { code: extra, name: info.name,
+          grants: grantsApi(extra, logged.log),
+          rename: async name => {
+            await store.update({ [`index/${extra}/name`]: name, [`events/${extra}/info/name`]: name });
+            logged.log(`Rinominata l'assemblea in "${name}"`);
+          },
+          changeCode: async to => {
+            await changeCode(store, extra, to);
+            await activityLogger(store, scope(store, to), to, 'Admin', 'Admin').log(`Cambiato il codice da ${extra} a ${to}`);
+            location.hash = `#admin/${to}`;
+          } });
+        let stopLog = null;
+        const logBox = h('div');
+        if (mine === turn) {
+          logBtn.hidden = false;
+          logBtn.onclick = () => {
+            if (stopLog) { stopLog(); stopLog = null; logBox.remove(); }
+            else { root.append(logBox); stopLog = logView(logBox, store, extra); }
+            view.hidden = !!stopLog;
+            logBtn.textContent = stopLog ? 'Chiudi Log' : 'Mostra Log';
+          };
+        }
+        cleanup = () => { stopLog?.(); stopView(); logged.close(); };
+      } else await chooserView(view, store);
     } else if (page === 'speciale') {
       return await specialRoute(view, extra, key, mine);
     } else if (page === 'manager') {
@@ -93,11 +127,14 @@ async function route() {
       try { await store.joinUser(page, name); }
       catch (e) { console.error(e); if (mine === turn) home(page, 'Codice non trovato. Controllalo e riprova.'); return; }
       if (mine !== turn) return;
-      cleanup = await userView(view, scope(store, page), {
+      const logged = activityLogger(store, scope(store, page), page, name, 'User');
+      logged.enter();
+      const stopUser = await userView(view, logged, {
         code: page, name, sectorId: extra,
         onLost: () => { homeError = 'Accesso non più valido: inserisci di nuovo il codice.'; route(); },
         change: () => { stop(); stop = () => {}; home(page); }
       });
+      cleanup = () => { stopUser(); logged.close(); };
     } else {
       return home('');
     }

@@ -1,6 +1,6 @@
 // Accesso Responsabili: ogni responsabile ha nome, codice di 6 cifre (la sua password) e le funzioni scelte.
-import { h, toast } from './ui.js?v=2.6';
-import { shareBox } from './share.js?v=2.6';
+import { h, toast } from './ui.js?v=2.7';
+import { shareBox } from './share.js?v=2.7';
 
 // [chiave nel database, etichetta, valore se abilitata]
 export const PERMS = [['plans', 'Planimetrie', 'w'], ['count', 'Richiesta Conteggi', 'w'], ['report', 'Risultati', 'w'],

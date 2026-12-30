@@ -11,7 +11,7 @@ def must(src, old, new):
 
 store = read('js/store.js')
 store = store[:store.index('async function firebaseStore()')] + store[store.index('function demoStore()'):]
-store = must(store, "import { firebaseConfig } from './config.js?v=2.6';", "const firebaseConfig = {};")
+store = must(store, "import { firebaseConfig } from './config.js?v=2.7';", "const firebaseConfig = {};")
 store = must(store, "const SDK = 'https://www.gstatic.com/firebasejs/13.5.0';\n", "")
 store = must(store, "export const createStore = () => isDemo ? Promise.resolve(demoStore()) : firebaseStore();",
              "export const createStore = () => Promise.resolve(demoStore());")
@@ -20,7 +20,7 @@ def strip(src):
     src = re.sub(r"^import [^\n]*\n", "", src, flags=re.M)
     return re.sub(r"^export ", "", src, flags=re.M)
 
-js = "\n".join(strip(s) for s in [read('js/ui.js'), read('js/schedule.js'), read('js/pdf.js'), read('js/backup.js'), read('js/crop.js'), read('js/share.js'), store, read('js/special.js'), read('js/user.js'), read('js/admin.js'), read('js/home.js'), read('js/app.js')])
+js = "\n".join(strip(s) for s in [read('js/ui.js'), read('js/schedule.js'), read('js/log.js'), read('js/pdf.js'), read('js/backup.js'), read('js/crop.js'), read('js/share.js'), store, read('js/special.js'), read('js/user.js'), read('js/admin.js'), read('js/home.js'), read('js/app.js')])
 js = js.replace('Configura Firebase per condividerli.', 'Versione di prova offline.')
 js = js.replace('</script', '<\\/script')
 html = f"""<!doctype html>
@@ -28,7 +28,7 @@ html = f"""<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
 <title>Gestore Presenze (prova offline)</title>
 <style>{read('style.css')}</style></head>
-<body><div id="banner" hidden></div><div class="topbar">{footer}<button type="button" id="adminbtn">ADMIN</button></div><main id="app"><p class="muted">Caricamento…</p></main><div id="toast" role="status" hidden></div>
+<body><div id="banner" hidden></div><div class="topbar">{footer}<button type="button" id="logbtn" hidden>Mostra Log</button><button type="button" id="adminbtn">ADMIN</button></div><main id="app"><p class="muted">Caricamento…</p></main><div id="toast" role="status" hidden></div>
 <script>(async () => {{ 'use strict';
 {js}
 }})();</script></body></html>

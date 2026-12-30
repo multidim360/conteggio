@@ -1,6 +1,6 @@
 // Schermate di ingresso: codice e nome per chi conta, password e scelta dell'assemblea per l'admin.
-import { h, toast } from './ui.js?v=2.6';
-import { parseConfig } from './backup.js?v=2.6';
+import { h, toast } from './ui.js?v=2.7';
+import { parseConfig } from './backup.js?v=2.7';
 
 const NAME = 'conta-presenze-nome';
 // Codice: AAMMGG-CIRCOSCRIZIONE-PROVINCIA (es. 270115-MAR02-BO). Restano validi i vecchi codici numerici.
@@ -149,6 +149,13 @@ export const CODE_HELP = 'Completa i campi: 5 lettere o numeri per la circoscriz
 
 // Sposta l'assemblea (planimetrie, orari e numeri) su un nuovo codice: quello vecchio smette di funzionare.
 export async function changeCode(store, from, to) {
+  await moveEvent(store, from, to);
+  try { // il registro segue il nuovo codice
+    const logs = await store.get(`logs/${from}`);
+    if (logs) { await store.set(`logs/${to}`, logs); await store.set(`logs/${from}`, null); }
+  } catch (e) { console.error(e); }
+}
+async function moveEvent(store, from, to) {
   if (!isCode(to)) throw new Error('codice non valido');
   if (await store.get(`index/${to}`)) throw new Error('codice già usato: scegline un altro');
   const info = await store.get(`index/${from}`);
@@ -278,6 +285,7 @@ export async function chooserView(root, store) {
           try {
             await store.update({ [`index/${a.code}`]: null, [`events/${a.code}`]: null });
             await store.set(`grants/${a.code}`, null).catch(console.error);
+            await store.set(`logs/${a.code}`, null).catch(console.error);
             await load();
             filters();
             existing();
