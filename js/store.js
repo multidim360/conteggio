@@ -1,5 +1,5 @@
 // Due implementazioni con la stessa interfaccia: Firebase (reale) e demo (localStorage).
-import { firebaseConfig } from './config.js?v=3.0';
+import { firebaseConfig } from './config.js?v=3.1';
 
 export const isDemo = !firebaseConfig.apiKey;
 export const persistent = (() => {

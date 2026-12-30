@@ -1,7 +1,7 @@
 // Registro attività: ogni voce è { ts, who, role, action } in logs/<codice>. Lo legge solo l'admin.
-import { h, toast } from './ui.js?v=3.0';
-import { randomId } from './store.js?v=3.0';
-import { whenShort } from './schedule.js?v=3.0';
+import { h, toast } from './ui.js?v=3.1';
+import { randomId } from './store.js?v=3.1';
+import { whenShort } from './schedule.js?v=3.1';
 
 export const addLog = (store, code, who, role, action) => store.set(`logs/${code}/${randomId(20)}`,
   { ts: store.stamp(), who: String(who).slice(0, 60), role, action: action.slice(0, 200) }).catch(console.error);

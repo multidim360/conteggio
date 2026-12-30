@@ -1,10 +1,10 @@
-import { createStore, scope, isDemo, persistent } from './store.js?v=3.0';
-import { h } from './ui.js?v=3.0';
-import { userView } from './user.js?v=3.0';
-import { adminView } from './admin.js?v=3.0';
-import { homeView, loginView, managerView, chooserView, savedName, isCode, changeCode } from './home.js?v=3.0';
+import { createStore, scope, isDemo, persistent } from './store.js?v=3.1';
+import { h } from './ui.js?v=3.1';
+import { userView } from './user.js?v=3.1';
+import { adminView } from './admin.js?v=3.1';
+import { homeView, loginView, managerView, chooserView, savedName, isCode, changeCode } from './home.js?v=3.1';
 
-import { activityLogger, addLog, logView } from './log.js?v=3.0';
+import { activityLogger, addLog, logView } from './log.js?v=3.1';
 
 const root = document.getElementById('app');
 // Se il browser ha ancora in memoria una pagina vecchia senza il tasto, lo si crea: altrimenti resta "Caricamento…".

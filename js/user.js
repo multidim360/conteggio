@@ -1,5 +1,5 @@
-import { h, toast, totals, ago, planMap, planTab } from './ui.js?v=3.0';
-import { phase } from './schedule.js?v=3.0';
+import { h, toast, totals, ago, planMap, planTab } from './ui.js?v=3.1';
+import { phase } from './schedule.js?v=3.1';
 
 export async function userView(root, store, { code, name: who, sectorId, onLost, change }) {
   const state = { plans: {}, sectors: {}, counts: {}, schedules: {} };

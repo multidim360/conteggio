@@ -139,3 +139,6 @@ a.button { display:inline-flex; align-items:center; min-height:44px; padding:9px
 button.logtoggle { background:#b45309; border-color:#b45309; color:#fff; }
 .loglist { max-height:60vh; overflow:auto; }
 .card .row.actions button.danger { margin-top:12px; }
+.confirm { max-width:min(420px, 92vw); border:1px solid var(--line); border-radius:12px; background:var(--card); color:inherit; padding:16px; }
+.confirm::backdrop { background:rgba(0,0,0,.5); }
+.confirm input { width:100%; margin-bottom:12px; }

@@ -1,7 +1,7 @@
 // Schermate di ingresso: codice e nome per chi conta, password e scelta dell'assemblea per l'admin.
-import { h, toast } from './ui.js?v=3.0';
-import { addLog, logView } from './log.js?v=3.0';
-import { parseConfig } from './backup.js?v=3.0';
+import { h, toast } from './ui.js?v=3.1';
+import { addLog, logView } from './log.js?v=3.1';
+import { parseConfig } from './backup.js?v=3.1';
 
 const NAME = 'conta-presenze-nome';
 // Codice: AAMMGG-CIRCOSCRIZIONE-PROVINCIA (es. 270115-MAR02-BO). Restano validi i vecchi codici numerici.
@@ -16,6 +16,31 @@ export function normalizeCode(v) {
 export const upperName = v => String(v).trim().toLocaleUpperCase('it').slice(0, 60);
 export function savedName() { try { return upperName(localStorage.getItem(NAME) || ''); } catch { return ''; } }
 export function saveName(v) { try { localStorage.setItem(NAME, v); } catch {} }
+
+// Due passaggi: "Sei sicuro?" e poi la parola ELIMINA scritta a mano.
+function confirmDelete(name) {
+  return new Promise(resolve => {
+    const dialog = h('dialog', { class: 'confirm' });
+    const end = ok => { dialog.close(); dialog.remove(); resolve(ok); };
+    const no = h('button', { type: 'button', onclick: () => end(false) }, 'No, annulla');
+    dialog.addEventListener('cancel', e => { e.preventDefault(); end(false); });
+    function askWord() {
+      const word = h('input', { autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', 'aria-label': 'Digita ELIMINA' });
+      const go = h('button', { class: 'danger', disabled: true }, 'Elimina definitivamente');
+      const ok = () => word.value.trim().toUpperCase() === 'ELIMINA';
+      word.addEventListener('input', () => { go.disabled = !ok(); });
+      dialog.replaceChildren(h('form', { onsubmit: e => { e.preventDefault(); if (ok()) end(true); } },
+        h('p', {}, 'Digita ELIMINA per conferma'), word, h('div', { class: 'row wrap actions' }, no, go)));
+      word.focus();
+    }
+    dialog.replaceChildren(h('h3', {}, `Sei sicuro di eliminare "${name}"?`),
+      h('p', {}, 'L\'operazione non è reversibile: si perdono planimetrie, orari e numeri.'),
+      h('div', { class: 'row wrap actions' }, no, h('button', { type: 'button', class: 'danger', onclick: askWord }, 'Sì, elimina')));
+    document.body.append(dialog);
+    dialog.showModal();
+    no.focus();
+  });
+}
 
 let carried = {}; // codice e nome scritti nella prima schermata, da riportare ai responsabili
 export function homeView(root, code, error, enter) {
@@ -283,7 +308,7 @@ export async function chooserView(root, store) {
       h('div', { class: 'row wrap' },
         h('button', { class: 'primary', onclick: () => open(a.code) }, 'Apri'),
         h('button', { class: 'danger', onclick: async () => {
-          if (!confirm(`Eliminare "${a.name}" con planimetrie, orari e numeri? Non si può annullare.`)) return;
+          if (!await confirmDelete(a.name)) return;
           try {
             await store.update({ [`index/${a.code}`]: null, [`events/${a.code}`]: null });
             await store.set(`grants/${a.code}`, null).catch(console.error);
