@@ -1,5 +1,5 @@
 // Due implementazioni con la stessa interfaccia: Firebase (reale) e demo (localStorage).
-import { firebaseConfig } from './config.js?v=1.7';
+import { firebaseConfig } from './config.js?v=1.8';
 
 export const isDemo = !firebaseConfig.apiKey;
 export const persistent = (() => {
@@ -47,6 +47,11 @@ async function firebaseStore() {
       if (!auth.currentUser) await A.signInAnonymously(auth);
       // Le regole accettano la scrittura solo se il codice esiste.
       await D.set(r(`members/${auth.currentUser.uid}`), { code, name });
+    },
+    async joinGuest(code, key) {
+      if (!auth.currentUser) await A.signInAnonymously(auth);
+      // Le regole accettano la scrittura solo se la chiave esiste.
+      await D.set(r(`guests/${auth.currentUser.uid}`), { code, key });
     },
     // La password è controllata dalle regole del database: la scrittura riesce solo se è quella giusta.
     async login(password) {
@@ -101,6 +106,9 @@ function demoStore() {
     now: () => Date.now(),
     async joinUser(code) {
       if (!read(load(), `index/${code}`)) throw new Error('codice errato');
+    },
+    async joinGuest(code, key) {
+      if (!read(load(), `grants/${code}/${key}`)) throw new Error('chiave errata');
     },
     async login(password) {
       if (password !== '2027') throw new Error('password errata'); // solo per la modalità prova

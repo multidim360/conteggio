@@ -11,7 +11,7 @@ def must(src, old, new):
 
 store = read('js/store.js')
 store = store[:store.index('async function firebaseStore()')] + store[store.index('function demoStore()'):]
-store = must(store, "import { firebaseConfig } from './config.js?v=1.7';", "const firebaseConfig = {};")
+store = must(store, "import { firebaseConfig } from './config.js?v=1.8';", "const firebaseConfig = {};")
 store = must(store, "const SDK = 'https://www.gstatic.com/firebasejs/13.5.0';\n", "")
 store = must(store, "export const createStore = () => isDemo ? Promise.resolve(demoStore()) : firebaseStore();",
              "export const createStore = () => Promise.resolve(demoStore());")
@@ -20,7 +20,7 @@ def strip(src):
     src = re.sub(r"^import [^\n]*\n", "", src, flags=re.M)
     return re.sub(r"^export ", "", src, flags=re.M)
 
-js = "\n".join(strip(s) for s in [read('js/ui.js'), read('js/schedule.js'), read('js/pdf.js'), read('js/backup.js'), read('js/crop.js'), read('js/share.js'), store, read('js/user.js'), read('js/admin.js'), read('js/home.js'), read('js/app.js')])
+js = "\n".join(strip(s) for s in [read('js/ui.js'), read('js/schedule.js'), read('js/pdf.js'), read('js/backup.js'), read('js/crop.js'), read('js/share.js'), store, read('js/special.js'), read('js/user.js'), read('js/admin.js'), read('js/home.js'), read('js/app.js')])
 js = js.replace('Configura Firebase per condividerli.', 'Versione di prova offline.')
 js = js.replace('</script', '<\\/script')
 html = f"""<!doctype html>

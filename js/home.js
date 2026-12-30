@@ -1,6 +1,6 @@
 // Schermate di ingresso: codice e nome per chi conta, password e scelta dell'assemblea per l'admin.
-import { h, toast } from './ui.js?v=1.7';
-import { parseConfig } from './backup.js?v=1.7';
+import { h, toast } from './ui.js?v=1.8';
+import { parseConfig } from './backup.js?v=1.8';
 
 const NAME = 'conta-presenze-nome';
 // Codice: AAMMGG-CIRCOSCRIZIONE-PROVINCIA (es. 270115-MAR02-BO). Restano validi i vecchi codici numerici.
@@ -101,9 +101,13 @@ export async function changeCode(store, from, to) {
   const data = await store.get(`events/${from}`);
   if (!info || !data) throw new Error('assemblea non trovata');
   const { counts, ...rest } = data;
+  let grants = null; // gli accessi speciali seguono il nuovo codice (i loro link vanno ricondivisi)
+  try { grants = await store.get(`grants/${from}`); } catch (e) { console.error(e); }
+  for (const g of Object.values(grants || {})) if (g.message) g.message = g.message.replaceAll(from, to);
   // Prima tutto il resto: le regole accettano i numeri solo se i settori esistono già.
   await store.update({ [`index/${to}`]: info,
-    ...Object.fromEntries(Object.entries(rest).map(([k, v]) => [`events/${to}/${k}`, v])) });
+    ...Object.fromEntries(Object.entries(rest).map(([k, v]) => [`events/${to}/${k}`, v])),
+    ...(grants && { [`grants/${to}`]: grants }) });
   try {
     if (counts) {
       try { await store.set(`events/${to}/counts`, counts); }
@@ -114,9 +118,11 @@ export async function changeCode(store, from, to) {
     }
   } catch (e) {
     await store.update({ [`index/${to}`]: null, [`events/${to}`]: null });
+    if (grants) await store.set(`grants/${to}`, null);
     throw e;
   }
   await store.update({ [`index/${from}`]: null, [`events/${from}`]: null });
+  if (grants) await store.set(`grants/${from}`, null);
 }
 
 // Crea una nuova assemblea oppure ne apre una esistente.
@@ -194,6 +200,7 @@ export async function chooserView(root, store) {
           if (!confirm(`Eliminare "${a.name}" con planimetrie, orari e numeri? Non si può annullare.`)) return;
           try {
             await store.update({ [`index/${a.code}`]: null, [`events/${a.code}`]: null });
+            await store.set(`grants/${a.code}`, null).catch(console.error);
             await load();
             existing();
           } catch (e) { toast('Non eliminata: ' + e.message); }

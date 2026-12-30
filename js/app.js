@@ -1,8 +1,8 @@
-import { createStore, scope, isDemo, persistent } from './store.js?v=1.7';
-import { h } from './ui.js?v=1.7';
-import { userView } from './user.js?v=1.7';
-import { adminView } from './admin.js?v=1.7';
-import { homeView, loginView, chooserView, savedName, isCode, changeCode } from './home.js?v=1.7';
+import { createStore, scope, isDemo, persistent } from './store.js?v=1.8';
+import { h } from './ui.js?v=1.8';
+import { userView } from './user.js?v=1.8';
+import { adminView } from './admin.js?v=1.8';
+import { homeView, loginView, chooserView, savedName, isCode, changeCode } from './home.js?v=1.8';
 
 const root = document.getElementById('app');
 const banner = document.getElementById('banner');
@@ -21,12 +21,36 @@ function message(title, text) {
   root.replaceChildren(h('div', { class: 'card' }, h('h2', {}, title), h('p', {}, text)));
 }
 
-// Indirizzi: #123456 (chi conta), #123456/settore, #admin, #admin/123456
+// Accesso speciale: il link contiene codice e chiave; i permessi arrivano dal database.
+async function specialRoute(view, code = '', key = '', mine) {
+  const denied = () => message('Accesso non valido', 'Il link è stato revocato o non è corretto. Chiedine uno nuovo all\'amministratore.');
+  if (!isCode(code) || !/^[a-z0-9]{20,40}$/.test(key)) return denied();
+  try { await store.joinGuest(code, key); } catch (e) { console.error(e); if (mine === turn) denied(); return; }
+  const info = await store.get(`events/${code}/info`);
+  if (mine !== turn) return;
+  let cleanup = () => {}, seen = null, run = 0;
+  // Se l'admin cambia i permessi la pagina si ricostruisce; se revoca, si chiude.
+  const unwatch = store.on(`grants/${code}/${key}`, async grant => {
+    const sig = grant && JSON.stringify([grant.name, grant.plans, grant.count, grant.report, grant.access]);
+    if (sig === seen) return;
+    seen = sig;
+    const current = ++run;
+    cleanup(); cleanup = () => {};
+    if (!grant) return denied();
+    const box = h('div');
+    root.replaceChildren(box);
+    const stopView = await adminView(box, scope(store, code), { code, name: info?.name || code, guest: grant });
+    if (current !== run || mine !== turn) stopView(); else cleanup = stopView;
+  }, denied);
+  stop = () => { run++; unwatch(); cleanup(); };
+}
+
+// Indirizzi: #123456 (chi conta), #123456/settore, #admin, #admin/123456, #speciale/123456/chiave
 async function route() {
   const mine = ++turn;
   stop();
   stop = () => {};
-  const [page, extra] = location.hash.replace(/^#\/?/, '').split('/');
+  const [page, extra, key] = location.hash.replace(/^#\/?/, '').split('/');
   const admin = page === 'admin';
   const view = h('div');
   if (!admin) userHash = location.hash;
@@ -43,9 +67,16 @@ async function route() {
       const info = isCode(extra || '') && await store.get(`index/${extra}`);
       if (mine !== turn) return;
       if (info) cleanup = await adminView(view, scope(store, extra), { code: extra, name: info.name,
+        grants: {
+          on: (cb, onError) => store.on(`grants/${extra}`, cb, onError),
+          set: (id, v) => store.set(`grants/${extra}/${id}`, v),
+          remove: id => store.set(`grants/${extra}/${id}`, null)
+        },
         rename: name => store.update({ [`index/${extra}/name`]: name, [`events/${extra}/info/name`]: name }),
         changeCode: async to => { await changeCode(store, extra, to); location.hash = `#admin/${to}`; } });
       else await chooserView(view, store);
+    } else if (page === 'speciale') {
+      return await specialRoute(view, extra, key, mine);
     } else if (isCode(page)) {
       const name = savedName();
       const error = homeError;

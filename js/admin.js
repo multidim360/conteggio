@@ -1,11 +1,12 @@
-import { h, toast, totals, ago, planMap, colorOf, PALETTE, planTab, sortableTabs } from './ui.js?v=1.7';
-import { phase, listSchedules, whenShort } from './schedule.js?v=1.7';
-import { isDemo, randomId } from './store.js?v=1.7';
-import { reportPdf } from './pdf.js?v=1.7';
-import { buildConfig, parseConfig, jsonName } from './backup.js?v=1.7';
-import { cropDialog, cropSectors, cutImage } from './crop.js?v=1.7';
-import { shareBox } from './share.js?v=1.7';
-import { codeFields, CODE_HELP, NAME_MAX } from './home.js?v=1.7';
+import { h, toast, totals, ago, planMap, colorOf, PALETTE, planTab, sortableTabs } from './ui.js?v=1.8';
+import { phase, listSchedules, whenShort } from './schedule.js?v=1.8';
+import { isDemo, randomId } from './store.js?v=1.8';
+import { reportPdf } from './pdf.js?v=1.8';
+import { buildConfig, parseConfig, jsonName } from './backup.js?v=1.8';
+import { cropDialog, cropSectors, cutImage } from './crop.js?v=1.8';
+import { shareBox } from './share.js?v=1.8';
+import { specialPanel } from './special.js?v=1.8';
+import { codeFields, CODE_HELP, NAME_MAX } from './home.js?v=1.8';
 
 // Ridimensiona e comprime la planimetria per tenerla leggera nel database.
 async function prepareImage(file) {
@@ -32,6 +33,11 @@ async function prepareImage(file) {
 }
 
 export async function adminView(root, store, event) {
+  // event.guest = utenza speciale: vede solo le sue schede ('r') e modifica solo dove ha 'w'.
+  const guest = event.guest;
+  const sees = key => guest ? !!guest[key] : true;
+  const can = key => guest ? guest[key] === 'w' : true;
+  const who = guest ? guest.name : 'Admin';
   const state = { plans: {}, sectors: {}, counts: {}, schedules: {} };
   const images = {}, imageV = {};
   let closeCrop = null;
@@ -42,7 +48,7 @@ export async function adminView(root, store, event) {
 
   const tabs = h('nav', { class: 'tabs' });
   const tools = h('div', { class: 'row wrap' });
-  sortableTabs(tabs, ids => {
+  if (can('plans')) sortableTabs(tabs, ids => {
     if (ids) run(store.update(Object.fromEntries(ids.map((id, i) => [`plans/${id}/order`, i]))));
     render();
   });
@@ -114,7 +120,7 @@ export async function adminView(root, store, event) {
   const preview = h('div', { class: 'window' });
   const schedList = h('ul', { class: 'schedules' });
   const timer = h('section', {}, preview,
-    h('div', { class: 'row wrap actions' },
+    can('count') && h('div', { class: 'row wrap actions' },
       h('button', { class: 'primary', onclick: () => { closeForm(); quick.hidden = false; qMin.focus(); } }, 'Richiedi conteggio immediato'),
       h('button', { onclick: () => openForm() }, '+ Orario conteggio')),
     quick, form, schedList);
@@ -141,12 +147,12 @@ export async function adminView(root, store, event) {
           h('strong', {}, `${whenShort(c.start, now)} · ${Math.max(1, Math.round((c.end - c.start) / 60000))} min`),
           h('small', {}, running ? 'In corso' : past ? 'Scaduto' : `In programma · messaggio dal ${whenShort(c.show ?? c.start, now)}`)),
         h('div', { class: 'row wrap' },
-          (running || past) && h('button', { onclick: () => { section = 'report'; reportId = c.id; render(); } }, 'Vedi risultati'),
-          running && h('button', { onclick: () => {
+          (running || past) && sees('report') && h('button', { onclick: () => { section = 'report'; reportId = c.id; render(); } }, 'Vedi risultati'),
+          running && can('count') && h('button', { onclick: () => {
             if (confirm('Chiudere ora il conteggio?')) run(store.set(`schedules/${c.id}/end`, store.now()));
           } }, 'Chiudi ora'),
-          !past && h('button', { onclick: () => openForm(c) }, 'Modifica'),
-          h('button', { class: 'danger', onclick: () => {
+          !past && can('count') && h('button', { onclick: () => openForm(c) }, 'Modifica'),
+          can('count') && h('button', { class: 'danger', onclick: () => {
             if (!confirm('Eliminare questo conteggio e i numeri inseriti?')) return;
             if (editing === c.id) closeForm();
             run(store.update({ [`schedules/${c.id}`]: null, [`counts/${c.id}`]: null }));
@@ -221,15 +227,15 @@ export async function adminView(root, store, event) {
     } catch (e) { toast('File non importato: ' + e.message); }
   } });
 
-  // ---- Quattro schede: planimetrie (disegno e file), timer, risultati (numeri ed esportazione), accesso uscieri
-  let section = 'plans';
+  // ---- Schede: planimetrie (disegno e file), timer, risultati (numeri ed esportazione), accesso uscieri, accessi speciali (solo admin)
+  let section = ['plans', 'count', 'report', 'access'].find(sees);
   const countBox = h('div', { hidden: true }, timer);
   const planBox = h('div', {},
     h('section', { class: 'card' }, h('h3', {}, 'File di configurazione'),
       h('p', { class: 'muted' }, 'Planimetrie e settori in un file .json, da conservare o ricaricare.'),
       h('div', { class: 'row wrap' },
         h('button', { onclick: exportConfig }, 'Esporta configurazione'),
-        h('button', { onclick: () => jsonFile.click() }, 'Importa configurazione'))),
+        can('plans') && h('button', { onclick: () => jsonFile.click() }, 'Importa configurazione'))),
     tabs, tools,
     h('div', { class: 'columns' }, h('div', {}, map), side));
   const accessBox = h('div', { hidden: true }, share);
@@ -243,23 +249,24 @@ export async function adminView(root, store, event) {
   const reset = h('button', { class: 'danger', onclick: () => {
     if (reportId && confirm('Azzerare i numeri del conteggio visualizzato? (Puoi prima scaricare il PDF)')) run(store.set(`counts/${reportId}`, null));
   } }, 'Azzera conteggio');
+  reset.hidden = !can('report');
   const reportBox = h('div', { hidden: true },
     h('section', { class: 'card' }, h('h3', {}, 'Esportazione'),
       h('p', { class: 'muted' }, 'Il PDF riporta tutti i conteggi già iniziati, con totale, parziali e settori.'),
       h('button', { class: 'primary', onclick: exportPdf }, 'PDF riepilogo')),
     h('label', {}, 'Conteggio', reportSelect), reportHead,
-    h('p', { class: 'muted' }, 'Tocca un settore sulla mappa o il suo numero per correggerlo: si salva con Invio o passando a un altro campo.'),
+    can('report') && h('p', { class: 'muted' }, 'Tocca un settore sulla mappa o il suo numero per correggerlo: si salva con Invio o passando a un altro campo.'),
     reportBody,
     h('p', {}, reset));
 
   function valueInput(cid, s) {
-    const i = h('input', { type: 'number', min: 0, max: 100000, step: 1, inputmode: 'numeric', placeholder: '–', 'aria-label': `Presenti in ${s.name}`,
+    const i = h('input', { disabled: !can('report'), type: 'number', min: 0, max: 100000, step: 1, inputmode: 'numeric', placeholder: '–', 'aria-label': `Presenti in ${s.name}`,
       onkeydown: e => { if (e.key === 'Enter') i.blur(); },
       onchange: () => {
         const v = i.value, n = Number(v);
         if (i.validity.badInput || (v !== '' && (!Number.isInteger(n) || n < 0 || n > 100000))) { i.value = i.dataset.old; return toast('Inserisci un numero intero'); }
         // Si salva subito dopo, quando il cursore è già passato al campo successivo.
-        setTimeout(() => run((v === '' ? store.set(`counts/${cid}/${s.id}`, null) : store.setCount(cid, s.id, n, 'Admin')).then(() => toast('Valore salvato'))));
+        setTimeout(() => run((v === '' ? store.set(`counts/${cid}/${s.id}`, null) : store.setCount(cid, s.id, n, who)).then(() => toast('Valore salvato'))));
       } });
     return i;
   }
@@ -316,7 +323,7 @@ export async function adminView(root, store, event) {
       }
       loadImage(plan.id);
       part.mapEl.replaceChildren(planMap({ plan, image: images[plan.id], sectors: plan.sectors, counts: values,
-        onSector: id => { const i = part.inputs[id]; i.focus(); i.select(); i.scrollIntoView({ block: 'center' }); } }));
+        onSector: can('report') && (id => { const i = part.inputs[id]; i.focus(); i.select(); i.scrollIntoView({ block: 'center' }); }) }));
     }
   }
 
@@ -329,7 +336,8 @@ export async function adminView(root, store, event) {
 
   const sectionBtns = [['plans', ['Planimetrie/', h('wbr'), 'Settori']], ['count', ['Timer/', h('wbr'), 'Conteggi']],
     ['report', ['Risultati/', h('wbr'), 'Esportazione']],
-    ['access', ['Accesso ', h('wbr'), 'Uscieri']]].map(([key, label]) =>
+    ['access', ['Accesso ', h('wbr'), 'Uscieri']],
+    ['special', ['Accessi ', h('wbr'), 'speciali']]].filter(([key]) => key === 'special' ? !guest : sees(key)).map(([key, label]) =>
     h('button', { type: 'button', 'data-section': key, onclick: () => { section = key; reportId = selected = draft = null; render(); } }, label));
   // ---- Nome dell'assemblea
   const title = h('h2', {}, event.name);
@@ -347,14 +355,17 @@ export async function adminView(root, store, event) {
       h('button', { class: 'primary' }, 'Salva nome'),
       h('button', { type: 'button', onclick: () => { renameForm.hidden = true; } }, 'Annulla')));
   const head = h('div', { class: 'eventhead' },
-    h('div', {}, title, h('span', { class: 'muted' }, `Codice ${event.code}`)),
-    h('button', { type: 'button', onclick: () => {
+    h('div', {}, title, h('span', { class: 'muted' }, `Codice ${event.code}` + (guest ? ` · ${guest.name}` : ''))),
+    !guest && h('button', { type: 'button', onclick: () => {
       nameI.value = event.name;
       renameForm.hidden = false;
       nameI.focus();
     } }, 'Modifica nome'),
-    h('button', { type: 'button', onclick: () => { location.hash = '#admin'; } }, 'Cambia assemblea'));
-  root.replaceChildren(jsonFile, head, renameForm, h('nav', { class: 'sections' }, sectionBtns), planBox, countBox, reportBox, accessBox, file);
+    !guest && h('button', { type: 'button', onclick: () => { location.hash = '#admin'; } }, 'Cambia assemblea'));
+  const special = !guest && specialPanel({ grants: event.grants, eventName: () => event.name, copy,
+    link: key => `${location.origin}${location.pathname}#speciale/${event.code}/${key}` });
+  const specialBox = h('div', { hidden: true }, special && special.el);
+  root.replaceChildren(jsonFile, head, renameForm, h('nav', { class: 'sections' }, sectionBtns), planBox, countBox, reportBox, accessBox, specialBox, file);
 
   function finishDraft() {
     if (draft.length < 3) return toast('Servono almeno 3 punti');
@@ -481,12 +492,13 @@ export async function adminView(root, store, event) {
 
   function renderShare() {
     const info = h('p', {}, 'Codice Assemblea: ', h('strong', { class: 'code' }, event.code));
+    const change = () => !guest && codeForm();
     if (isDemo) {
-      share.replaceChildren(h('h3', {}, 'Accesso per chi conta'), info, codeForm(),
+      share.replaceChildren(h('h3', {}, 'Accesso per chi conta'), info, change(),
         h('p', { class: 'muted' }, 'Prova: premi "Esci da Admin" in alto a destra, poi inserisci il codice e un nome. I dati restano in questo browser.'));
       return;
     }
-    share.replaceChildren(h('h3', {}, 'Accesso per chi conta'), info, codeForm(),
+    share.replaceChildren(h('h3', {}, 'Accesso per chi conta'), info, change(),
       ...shareBox({ name: event.name, code: event.code, url: link(), copy, draft: draftMessage }));
   }
 
@@ -495,6 +507,7 @@ export async function adminView(root, store, event) {
     planBox.hidden = section !== 'plans';
     reportBox.hidden = section !== 'report';
     accessBox.hidden = section !== 'access';
+    specialBox.hidden = section !== 'special';
     sectionBtns.forEach(b => b.classList.toggle('active', b.dataset.section === section));
     renderSchedules();
     const t = totals(state);
@@ -505,10 +518,10 @@ export async function adminView(root, store, event) {
 
     if (!tabs.dataset.dragging) tabs.replaceChildren(
       ...t.plans.map(p => planTab(p, p.id === planId, () => { planId = p.id; selected = draft = null; render(); })),
-      h('button', { onclick: () => upload() }, '+ Carica planimetria'));
+      ...(can('plans') ? [h('button', { onclick: () => upload() }, '+ Carica planimetria')] : []));
     if (section === 'report') renderReport();
 
-    tools.replaceChildren(...(!plan ? [] : draft ? [
+    tools.replaceChildren(...(!plan || !can('plans') ? [] : draft ? [
       h('span', {}, 'Tocca la mappa per segnare gli angoli del settore.'),
       h('button', { class: 'primary', onclick: finishDraft }, `Chiudi settore (${draft.length} punti)`),
       h('button', { onclick: () => { draft.pop(); render(); } }, 'Togli ultimo punto'),
@@ -535,16 +548,16 @@ export async function adminView(root, store, event) {
     if (section !== 'plans') return;
     map.replaceChildren(planMap({
       plan, image: images[planId], sectors: plan.sectors, counts: {}, selected, draft,
-      onSector: id => { selected = id; render(); },
+      onSector: can('plans') && (id => { selected = id; render(); }),
       onPoint: p => { draft.push(p); render(); },
-      onDrag: (id, points) => run(store.set(`sectors/${id}/points`, points)),
-      onLabel: (id, pos) => run(store.set(`sectors/${id}/label`, pos))
+      onDrag: can('plans') && ((id, points) => run(store.set(`sectors/${id}/points`, points))),
+      onLabel: can('plans') && ((id, pos) => run(store.set(`sectors/${id}/label`, pos)))
     }));
     // Non ricostruire il modulo mentre lo si sta compilando.
     if (side.contains(document.activeElement) && side.dataset.sector === selected) return;
     side.dataset.sector = selected || '';
     side.replaceChildren(selected ? sectorForm({ id: selected, ...state.sectors[selected] })
-      : h('p', { class: 'muted card' }, 'Seleziona un settore sulla mappa per modificarlo.'));
+      : h('p', { class: 'muted card' }, can('plans') ? 'Seleziona un settore sulla mappa per modificarlo.' : 'Accesso in sola visualizzazione.'));
   }
 
   renderShare();
@@ -562,5 +575,5 @@ export async function adminView(root, store, event) {
   }, e => toast(e.message)));
   tick();
   const iv = setInterval(tick, 250);
-  return () => { clearInterval(iv); closeCrop?.(); stops.forEach(s => s()); };
+  return () => { clearInterval(iv); closeCrop?.(); special && special.stop(); stops.forEach(s => s()); };
 }

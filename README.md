@@ -71,6 +71,12 @@ Nella scheda **Accesso Uscieri** il messaggio è modificabile: **Condividi** (co
 
 **Cambia codice** sposta l'assemblea su un nuovo codice con planimetrie, orari e numeri; vecchio codice, link e QR smettono di funzionare. Non si può fare durante un conteggio. Ripubblica `database.rules.json` per conservare anche l'ora di inserimento dei numeri.
 
+## Accessi speciali
+
+Nella scheda **Accessi speciali** (solo admin) crei utenze con un nome e, per ogni scheda, il permesso: non visibile, solo visualizza, visualizza e modifica (per **Accesso Uscieri**: solo visibile o no). Ogni utenza ha il suo link, QR e messaggio modificabile (salvato). **Revoca** disattiva subito il link; **Modifica** cambia i permessi anche a pagina aperta.
+
+Chi ha il link entra senza password: è personale. Cambiando il codice dell'assemblea gli accessi restano, ma link e QR cambiano e vanno ricondivisi. I permessi sono applicati da `database.rules.json`: **ripubblicalo** dopo l'aggiornamento.
+
 ## Salvare e ricaricare le planimetrie
 
 **Esporta configurazione** crea un file `.json` con il nome che scegli: planimetrie (immagini comprese), settori, colori, capienze e rotazione. **Importa configurazione** sostituisce planimetrie e settori attuali con quelli del file. Orari e numeri non sono nel file.
