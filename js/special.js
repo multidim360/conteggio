@@ -1,14 +1,15 @@
-// Accessi speciali: l'admin crea utenze che vedono o modificano solo alcune schede, ognuna con link, QR e messaggio.
-import { h, toast } from './ui.js?v=1.9';
-import { randomId } from './store.js?v=1.9';
-import { shareBox } from './share.js?v=1.9';
+// Accesso Responsabili: ogni responsabile ha nome, codice di 6 cifre (la sua password) e le funzioni scelte.
+import { h, toast } from './ui.js?v=2.1';
+import { shareBox } from './share.js?v=2.1';
 
-export const TABS = [['plans', 'Planimetrie/Settori'], ['count', 'Timer/Conteggi'],
-  ['report', 'Risultati/Esportazione'], ['access', 'Accesso Uscieri']];
-const LEVELS = { r: 'solo visualizza', w: 'visualizza e modifica' };
-const summary = g => TABS.filter(([k]) => g[k]).map(([k, label]) => k === 'access' ? label : `${label} (${LEVELS[g[k]]})`).join(', ');
+// [chiave nel database, etichetta, valore se abilitata]
+export const PERMS = [['plans', 'Planimetrie', 'w'], ['count', 'Richiesta Conteggi', 'w'], ['report', 'Risultati', 'w'],
+  ['access', 'Accesso Uscieri', 'r'], ['manage', 'Gestione Accessi', 'w']];
+const isPin = v => /^[0-9]{6}$/.test(v);
+const enabled = g => PERMS.filter(([k]) => g[k]).map(([, label]) => `[${label}]`).join(' ');
+const newPin = () => String(crypto.getRandomValues(new Uint32Array(1))[0] % 1000000).padStart(6, '0');
 
-export function specialPanel({ grants, eventName, link, copy }) {
+export function specialPanel({ grants, eventName, code, base, copy }) {
   let list = {}, openId = null, editing = null;
   const box = h('div'), formBox = h('div');
   const run = p => p.catch(e => toast('Errore: ' + e.message));
@@ -16,39 +17,40 @@ export function specialPanel({ grants, eventName, link, copy }) {
   function openForm(id) {
     const g = id ? list[id] : {};
     editing = id;
-    const nameI = h('input', { value: g.name || '', maxlength: 60, required: true, placeholder: 'Es. Responsabile conteggi' });
-    const selects = TABS.map(([key, label]) => {
-      const options = key === 'access' ? [['', 'Non visibile'], ['r', 'Visibile (può condividere)']]
-        : [['', 'Non visibile'], ['r', 'Solo visualizza'], ['w', 'Visualizza e modifica']];
-      const s = h('select', {}, options.map(([v, t]) => h('option', { value: v }, t)));
-      s.value = g[key] || '';
-      return [key, label, s];
+    const nameI = h('input', { value: g.name || '', maxlength: 60, required: true });
+    const pinI = h('input', { value: isPin(id) ? id : newPin(), maxlength: 6, inputmode: 'numeric', autocomplete: 'off', required: true });
+    const checks = PERMS.map(([key, label, value]) => {
+      const c = h('input', { type: 'checkbox' });
+      c.checked = !!g[key];
+      return [key, label, value, c];
     });
     formBox.replaceChildren(h('form', { class: 'card', onsubmit: e => {
       e.preventDefault();
-      const name = nameI.value.trim().slice(0, 60);
-      if (!name) return toast('Scrivi il nome dell\'utenza');
+      const name = nameI.value.trim().slice(0, 60), pin = pinI.value.trim();
+      if (!name) return toast('Scrivi il nome del responsabile');
+      if (!isPin(pin)) return toast('Il codice di accesso deve avere 6 cifre');
+      if (pin !== id && list[pin]) return toast('Codice già assegnato a un altro responsabile');
       const data = { name, ts: g.ts || Date.now() };
-      for (const [key, , s] of selects) if (s.value) data[key] = s.value;
-      if (!TABS.some(([k]) => data[k])) return toast('Scegli almeno una scheda');
-      if (g.message) data.message = g.message;
-      const key = id || randomId(24);
+      for (const [key, , value, c] of checks) if (c.checked) data[key] = value;
+      if (!PERMS.some(([k]) => data[k])) return toast('Scegli almeno una funzione');
       formBox.replaceChildren();
-      openId = key;
-      run(grants.set(key, data).then(() => toast('Accesso salvato')));
+      openId = pin;
+      run(grants.set(pin, data).then(() => id && id !== pin ? grants.remove(id) : null).then(() => toast('Accesso salvato')));
     } },
-      h('h3', {}, id ? 'Modifica accesso' : 'Nuovo accesso speciale'),
-      h('label', {}, 'Nome dell\'utenza', nameI),
-      selects.map(([, label, s]) => h('label', {}, label, s)),
+      h('h3', {}, id ? 'Modifica responsabile' : 'Nuovo responsabile'),
+      h('label', {}, 'Nome Responsabile', nameI),
+      h('label', {}, 'Codice di accesso / Password (6 cifre)', pinI),
+      checks.map(([, label, , c]) => h('label', { class: 'check' }, c, ' ' + label)),
       h('div', { class: 'row wrap' }, h('button', { class: 'primary' }, 'Salva'),
         h('button', { type: 'button', onclick: () => formBox.replaceChildren() }, 'Annulla'))));
     nameI.focus();
   }
 
   function share(id, g) {
-    const url = link(id);
-    const subject = `Accesso riservato "${eventName()}"`;
-    const full = `${subject}\n\nPer: ${g.name}\nSezioni: ${summary(g)}\n\n${url}\n\nNota: link personale, non inoltrarlo.`;
+    const url = `${base}#${code}/${id}`;
+    const subject = `Accesso responsabili uscieri "${eventName()}"`;
+    const full = `${subject}\n\n${base}#manager\nCodice Assemblea: ${code}\nNome Responsabile: ${g.name}\nPassword: ${id}\n\n`
+      + `Link diretto senza password\n${url}\n\nFunzioni abilitate: ${enabled(g)}`;
     const draft = { text: g.message };
     // Il messaggio personalizzato si salva quando si lascia la casella (o con "Ripristina testo").
     const save = () => {
@@ -58,36 +60,37 @@ export function specialPanel({ grants, eventName, link, copy }) {
       list[id] = data;
       run(grants.set(id, data).then(() => toast('Messaggio salvato')));
     };
-    return shareBox({ url, copy, draft, save, msg: { subject, full }, fileName: `qr-accesso-${g.name.replace(/[^\p{L}\p{N}]+/gu, '-')}.png` });
+    return shareBox({ url, copy, draft, save, msg: { subject, full }, fileName: `qr-responsabile-${g.name.replace(/[^\p{L}\p{N}]+/gu, '-')}.png` });
   }
 
   function render() {
     const items = Object.entries(list).sort((a, b) => a[1].ts - b[1].ts);
-    box.replaceChildren(...(!items.length ? [h('p', { class: 'muted card' }, 'Non ci sono ancora accessi speciali.')] : items.map(([id, g]) =>
+    box.replaceChildren(...(!items.length ? [h('p', { class: 'muted card' }, 'Non ci sono ancora responsabili.')] : items.map(([id, g]) =>
       h('section', { class: 'card' },
-        h('h3', {}, g.name), h('p', { class: 'muted' }, summary(g)),
+        h('h3', {}, g.name), h('p', { class: 'muted' }, enabled(g)),
+        !isPin(id) && h('p', { class: 'muted' }, 'Vecchio accesso speciale: premi "Modifica" e salva per assegnare il codice di 6 cifre.'),
         h('div', { class: 'row wrap actions' },
-          h('button', { type: 'button', class: openId === id ? null : 'primary', onclick: () => { openId = openId === id ? null : id; render(); } },
-            openId === id ? 'Chiudi' : 'Link, QR e messaggio'),
+          isPin(id) && h('button', { type: 'button', class: openId === id ? null : 'primary', onclick: () => { openId = openId === id ? null : id; render(); } },
+            openId === id ? 'Chiudi' : 'Invia messaggio e QR'),
           h('button', { type: 'button', onclick: () => openForm(id) }, 'Modifica'),
           h('button', { type: 'button', class: 'danger', onclick: () => {
-            if (!confirm(`Revocare l'accesso "${g.name}"? Link e QR non funzioneranno più.`)) return;
+            if (!confirm(`Revocare l'accesso di "${g.name}"? Password, link e QR non funzioneranno più.`)) return;
             if (editing === id) formBox.replaceChildren();
             run(grants.remove(id).then(() => toast('Accesso revocato')));
           } }, 'Revoca')),
-        openId === id && share(id, g)))));
+        openId === id && isPin(id) && share(id, g)))));
   }
 
   const el = h('div', {},
-    h('section', { class: 'card' }, h('h3', {}, 'Accessi speciali'),
-      h('p', { class: 'muted' }, 'Ogni utenza ha un link personale: chi lo possiede entra senza password e solo nelle schede scelte.'),
-      h('button', { type: 'button', class: 'primary', onclick: () => openForm(null) }, '+ Nuovo accesso')),
+    h('section', { class: 'card' }, h('h3', {}, 'Accesso Responsabili'),
+      h('p', { class: 'muted' }, 'Ogni responsabile entra da "Manager" con la sua password, o con il link diretto, e usa solo le funzioni scelte.'),
+      h('button', { type: 'button', class: 'primary', onclick: () => openForm(null) }, '+ Aggiungi responsabile')),
     formBox, box);
   const stop = grants.on(v => {
     const next = v || {};
     if (JSON.stringify(next) === JSON.stringify(list) && box.childElementCount) return;
     list = next;
     render();
-  }, () => box.replaceChildren(h('p', { class: 'error card' }, 'Accessi speciali non disponibili: pubblica il nuovo database.rules.json in Firebase.')));
+  }, () => box.replaceChildren(h('p', { class: 'error card' }, 'Responsabili non disponibili: pubblica il nuovo database.rules.json in Firebase.')));
   return { el, stop };
 }

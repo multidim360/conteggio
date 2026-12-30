@@ -24,7 +24,7 @@ export function reportPdf(counts, now, title) {
     const rows = c.zones.reduce((t, z) => t + 1 + Math.ceil(z.values.length / 3), 0);
     if (y - Math.min(70 + rows * 16, 600) < 50) newPage();
     const day = new Date(c.start).toLocaleDateString('it-IT', { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric' });
-    text(LEFT, `${day} - dalle ${time(c.start)} alle ${time(c.end)}${c.running ? ' (in corso)' : ''}`, 13, true); y -= 8; line(); y -= 18;
+    text(LEFT, `${day} - dalle ${time(c.start)} alle ${time(c.end)}${c.note ? ` (${c.note})` : ''}${c.running ? ' (in corso)' : ''}`, c.note ? 11 : 13, true); y -= 8; line(); y -= 18;
     for (const z of c.zones) {
       if (y < 85) newPage();
       text(LEFT, z.name.slice(0, 60), 11, true);

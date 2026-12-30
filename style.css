@@ -65,7 +65,9 @@ code { user-select:all; overflow-wrap:anywhere; }
 .demo-nav a.active { background:var(--accent); border-color:var(--accent); color:#fff; }
 
 .window { padding:10px 14px; border-radius:10px; margin:0 0 12px; font-weight:600; }
-.topbar { display:flex; justify-content:flex-end; max-width:1100px; margin:auto; padding:8px 16px 0; }
+.check { display:flex; align-items:center; gap:8px; }
+.check input { width:22px; min-height:22px; }
+.topbar { gap:8px; display:flex; justify-content:flex-end; max-width:1100px; margin:auto; padding:8px 16px 0; }
 #adminbtn { font-weight:700; }
 .actions { margin:0 0 12px; }
 select { font:inherit; color:inherit; background:var(--card); border:1px solid var(--line); border-radius:8px; padding:9px 14px; min-height:44px; width:100%; }

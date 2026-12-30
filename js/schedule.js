@@ -10,6 +10,10 @@ export const listSchedules = obj => Object.entries(obj || {})
 
 const sameDay = (a, b) => new Date(a).toDateString() === new Date(b).toDateString();
 
+// Nota proposta in base all'ora di inizio; dalle 13:00 è pomeridiana.
+export const defaultNote = ms => new Date(ms).getHours() < 13 ? 'Sessione mattutina' : 'Sessione pomeridiana';
+export const noteOf = c => c.note ?? defaultNote(c.start);
+
 export function whenShort(ms, now) {
   const d = new Date(ms);
   const time = d.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });

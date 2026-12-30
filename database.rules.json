@@ -79,6 +79,9 @@
             "show": {
               ".validate": "newData.isNumber()"
             },
+            "note": {
+              ".validate": "newData.isString() && newData.val().length <= 60"
+            },
             "$other": {
               ".validate": false
             }
@@ -110,9 +113,11 @@
       ".read": "auth != null && (root.child('secret/adminPassword').exists() && root.child('adminKeys/' + auth.uid).val() === root.child('secret/adminPassword').val())",
       ".write": "auth != null && (root.child('secret/adminPassword').exists() && root.child('adminKeys/' + auth.uid).val() === root.child('secret/adminPassword').val())",
       "$code": {
+        ".read": "(auth != null && root.child('guests/' + auth.uid + '/key').exists() && root.child('guests/' + auth.uid + '/code').val() === $code && root.child('grants/' + $code + '/' + root.child('guests/' + auth.uid + '/key').val() + '/manage').val() === 'w')",
+        ".write": "(auth != null && root.child('guests/' + auth.uid + '/key').exists() && root.child('guests/' + auth.uid + '/code').val() === $code && root.child('grants/' + $code + '/' + root.child('guests/' + auth.uid + '/key').val() + '/manage').val() === 'w')",
         "$key": {
           ".read": "auth != null",
-          ".validate": "$key.matches(/^[a-z0-9]{20,40}$/) && newData.hasChildren(['name', 'ts'])"
+          ".validate": "$key.matches(/^([0-9]{6}|[a-z0-9]{20,40})$/) && newData.hasChildren(['name', 'ts'])"
         }
       }
     },

@@ -1,6 +1,6 @@
 // Schermate di ingresso: codice e nome per chi conta, password e scelta dell'assemblea per l'admin.
-import { h, toast } from './ui.js?v=1.9';
-import { parseConfig } from './backup.js?v=1.9';
+import { h, toast } from './ui.js?v=2.1';
+import { parseConfig } from './backup.js?v=2.1';
 
 const NAME = 'conta-presenze-nome';
 // Codice: AAMMGG-CIRCOSCRIZIONE-PROVINCIA (es. 270115-MAR02-BO). Restano validi i vecchi codici numerici.
@@ -36,6 +36,32 @@ export function homeView(root, code, error, enter) {
     h('label', {}, 'Nome Uomo chiave / Capitano:', nameI),
     h('button', { class: 'primary' }, 'Entra')));
   (codeI.value ? nameI : codeI).focus();
+}
+
+// Ingresso responsabili: codice assemblea, nome e password di 6 cifre.
+export function managerView(root, store, enter, cancel) {
+  const codeI = h('input', { autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', maxlength: 20, class: 'upper', required: true });
+  codeI.addEventListener('input', () => typeDashes(codeI));
+  const nameI = h('input', { maxlength: 60, autocomplete: 'name', required: true });
+  const pass = h('input', { type: 'password', inputmode: 'numeric', maxlength: 6, autocomplete: 'current-password', required: true });
+  root.replaceChildren(h('form', { class: 'card login', onsubmit: async e => {
+    e.preventDefault();
+    const code = normalizeCode(codeI.value), pin = pass.value.trim();
+    const plain = v => String(v).trim().replace(/\s+/g, ' ').toLocaleUpperCase('it');
+    try {
+      if (!isCode(code) || !/^[0-9]{6}$/.test(pin)) throw new Error('formato');
+      await store.joinGuest(code, pin);
+      const grant = await store.get(`grants/${code}/${pin}`);
+      if (plain(grant?.name) !== plain(nameI.value)) throw new Error('nome');
+      enter(code, pin);
+    } catch { pass.value = ''; toast('Codice, nome o password non corretti'); }
+  } }, h('h2', {}, 'Accesso Responsabili'),
+    h('label', {}, 'Codice Assemblea', codeI),
+    h('label', {}, 'Nome Responsabile', nameI),
+    h('label', {}, 'Password', pass),
+    h('button', { class: 'primary' }, 'Entra'),
+    h('button', { type: 'button', onclick: cancel }, 'Annulla')));
+  codeI.focus();
 }
 
 export function loginView(root, store, done, cancel) {
