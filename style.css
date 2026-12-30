@@ -129,3 +129,6 @@ a.button { display:inline-flex; align-items:center; min-height:44px; padding:9px
 .cropframe .sw { left:0; bottom:0; cursor:nesw-resize; } .cropframe .se { right:0; bottom:0; cursor:nwse-resize; }
 .responsabile { max-width:326px; margin:-30px auto 16px; }
 .responsabile button { width:100%; font-weight:700; }
+.codegroup { display:grid; gap:2px; }
+.codeboxes { display:flex; gap:4px; align-items:center; }
+.codeboxes input { min-width:0; width:0; padding:9px 4px; text-align:center; }

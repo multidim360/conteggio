@@ -1,6 +1,6 @@
 // Schermate di ingresso: codice e nome per chi conta, password e scelta dell'assemblea per l'admin.
-import { h, toast } from './ui.js?v=2.5';
-import { parseConfig } from './backup.js?v=2.5';
+import { h, toast } from './ui.js?v=2.6';
+import { parseConfig } from './backup.js?v=2.6';
 
 const NAME = 'conta-presenze-nome';
 // Codice: AAMMGG-CIRCOSCRIZIONE-PROVINCIA (es. 270115-MAR02-BO). Restano validi i vecchi codici numerici.
@@ -18,14 +18,12 @@ export function saveName(v) { try { localStorage.setItem(NAME, v); } catch {} }
 
 let carried = {}; // codice e nome scritti nella prima schermata, da riportare ai responsabili
 export function homeView(root, code, error, enter) {
-  const codeI = h('input', { value: isCode(code) ? code : '', autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false',
-    maxlength: 20, class: 'upper', placeholder: 'Es. 270115-MAR02-BO', required: true });
-  codeI.addEventListener('input', () => typeDashes(codeI));
+  const boxes = codeBoxes(isCode(code) ? code.split('-') : []);
   const nameI = h('input', { value: savedName(), maxlength: 60, autocomplete: 'name', autocapitalize: 'characters', class: 'upper', required: true });
   nameI.addEventListener('change', () => { nameI.value = upperName(nameI.value); });
   root.replaceChildren(h('form', { class: 'card login', onsubmit: e => {
     e.preventDefault();
-    const c = normalizeCode(codeI.value), n = upperName(nameI.value);
+    const c = boxes.value(), n = upperName(nameI.value);
     if (!isCode(c)) return toast('Codice non valido: controlla, per esempio 270115-MAR02-BO');
     if (!n) return toast('Scrivi il tuo nome');
     saveName(n);
@@ -33,23 +31,22 @@ export function homeView(root, code, error, enter) {
   } },
     h('h2', {}, 'Gestore Presenze'),
     error && h('p', { class: 'error', role: 'alert' }, error),
-    h('label', {}, 'Codice Assemblea:', codeI),
+    h('div', { class: 'codegroup' }, h('b', {}, 'Codice Assemblea:'), boxes.el),
     h('label', {}, 'Nome Uomo chiave / Capitano:', nameI),
     h('button', { class: 'primary' }, 'Entra')),
-    h('div', { class: 'responsabile' }, h('button', { type: 'button', onclick: () => { carried = { code: codeI.value, name: nameI.value }; location.hash = '#manager'; } }, 'SONO UN RESPONSABILE')));
-  (codeI.value ? nameI : codeI).focus();
+    h('div', { class: 'responsabile' }, h('button', { type: 'button', onclick: () => { carried = { code: boxes.parts(), name: nameI.value }; location.hash = '#manager'; } }, 'SONO UN RESPONSABILE')));
+  (isCode(code) ? nameI : boxes.boxes[0]).focus();
 }
 
 // Ingresso responsabili: codice assemblea, nome e password di 6 cifre.
 export function managerView(root, store, enter, cancel) {
-  const codeI = h('input', { autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', maxlength: 20, class: 'upper', required: true, value: carried.code || '' });
-  codeI.addEventListener('input', () => typeDashes(codeI));
+  const boxes = codeBoxes(carried.code);
   const nameI = h('input', { maxlength: 60, autocomplete: 'name', required: true, value: carried.name || '' });
   carried = {};
   const pass = h('input', { type: 'password', inputmode: 'numeric', maxlength: 6, autocomplete: 'current-password', required: true });
   root.replaceChildren(h('form', { class: 'card login', onsubmit: async e => {
     e.preventDefault();
-    const code = normalizeCode(codeI.value), pin = pass.value.trim();
+    const code = boxes.value(), pin = pass.value.trim();
     const plain = v => String(v).trim().replace(/\s+/g, ' ').toLocaleUpperCase('it');
     try {
       if (!isCode(code) || !/^[0-9]{6}$/.test(pin)) throw new Error('formato');
@@ -59,12 +56,12 @@ export function managerView(root, store, enter, cancel) {
       enter(code, pin);
     } catch { pass.value = ''; toast('Codice, nome o password non corretti'); }
   } }, h('h2', {}, 'Accesso Responsabili'),
-    h('label', {}, 'Codice Assemblea', codeI),
+    h('div', { class: 'codegroup' }, h('b', {}, 'Codice Assemblea'), boxes.el),
     h('label', {}, 'Nome Responsabile', nameI),
     h('label', {}, 'Password', pass),
     h('button', { class: 'primary' }, 'Entra'),
     h('button', { type: 'button', onclick: cancel }, 'Annulla')));
-  [codeI, nameI, pass].find(i => !i.value).focus();
+  [...boxes.boxes, nameI, pass].find(i => !i.value).focus();
 }
 
 export function loginView(root, store, done, cancel) {
@@ -79,21 +76,49 @@ export function loginView(root, store, done, cancel) {
   pass.focus();
 }
 
-// Aggiunge i trattini mentre si scrive. Le sole cifre fino a 8 restano così: sono i vecchi codici numerici.
-function typeDashes(input) {
-  const raw = input.value.toUpperCase();
-  const chars = raw.replace(/[^A-Z0-9]/g, '');
-  if (!/^[0-9]{6}/.test(chars) || !(/[A-Z]/.test(chars) || chars.length > 8)) return;
-  const join = s => [s.slice(0, 6), s.slice(6, 11), s.slice(11, 13)].filter(Boolean).join('-');
-  let out = join(chars);
-  // Un trattino appena scritto a mano resta dov'è.
-  if (/[-–—_ ]$/.test(raw) && (chars.length === 6 || chars.length === 11)) out += '-';
-  if (out === input.value) return;
-  const at = input.selectionStart, atEnd = at === input.value.length;
-  const before = raw.slice(0, at).replace(/[^A-Z0-9]/g, '').length;
-  input.value = out;
-  const pos = atEnd ? out.length : join(chars.slice(0, before)).length;
-  input.setSelectionRange(pos, pos);
+// Codice in tre caselle: 6 numeri, 5 lettere o numeri, 2 lettere. Incollando il codice intero si riempiono tutte.
+function codeBoxes(initial = []) {
+  const spec = [[6, /[^0-9]/g, '270115', 'data, 6 numeri'], [5, /[^A-Z0-9]/g, 'MAR02', 'circoscrizione, 5 lettere o numeri'],
+    [2, /[^A-Z]/g, 'BO', 'provincia, 2 lettere']];
+  const boxes = spec.map(([size, , placeholder, what], i) => h('input', { placeholder, class: 'upper', style: `flex:${size + 1}`,
+    autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', inputmode: i ? 'text' : 'numeric',
+    'aria-label': `Codice Assemblea: ${what}` }));
+  const clean = (v, i) => v.toUpperCase().replace(spec[i][1], '').slice(0, spec[i][0]);
+  // Codice intero, con o senza trattini e spazi, anche dentro un messaggio o un link.
+  function fill(text) {
+    const m = /([0-9]{6})[\s\-–—_]*([A-Z0-9]{5})[\s\-–—_]*([A-Z]{2})/.exec(text.toUpperCase());
+    if (!m) return false;
+    boxes.forEach((x, i) => { x.value = m[i + 1]; });
+    boxes[2].focus();
+    return true;
+  }
+  boxes.forEach((x, i) => {
+    x.value = clean(initial[i] || '', i);
+    x.addEventListener('paste', e => {
+      const text = e.clipboardData.getData('text');
+      if (fill(text)) return e.preventDefault();
+      // Un pezzo di codice resta nella casella, ripulito dai caratteri non ammessi.
+      e.preventDefault();
+      x.value = clean(text, i);
+      if (x.value.length === spec[i][0]) boxes[i + 1]?.focus();
+    });
+    x.addEventListener('input', e => {
+      // Alcune tastiere dei telefoni inseriscono il testo copiato senza l'evento "incolla".
+      if (x.value.length > spec[i][0] && fill(x.value)) return;
+      const at = x.selectionStart, v = clean(x.value, i);
+      if (v !== x.value) {
+        const pos = clean(x.value.slice(0, at), i).length;
+        x.value = v;
+        x.setSelectionRange(pos, pos);
+      }
+      if (e.inputType?.startsWith('insert') && v.length === spec[i][0] && x.selectionStart === v.length) boxes[i + 1]?.focus();
+    });
+    x.addEventListener('keydown', e => { if (e.key === 'Backspace' && !x.value && i) { e.preventDefault(); boxes[i - 1].focus(); } });
+  });
+  const el = h('div', { class: 'codeboxes' }, boxes[0], h('span', {}, '-'), boxes[1], h('span', {}, '-'), boxes[2]);
+  // Con la sola prima casella restano utilizzabili i vecchi codici numerici.
+  const value = () => boxes.map(x => x.value).filter(Boolean).join('-');
+  return { el, boxes, value, parts: () => boxes.map(x => x.value) };
 }
 
 // I tre campi da cui nasce il codice, con l'anteprima. "current" li precompila.

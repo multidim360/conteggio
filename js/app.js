@@ -1,8 +1,8 @@
-import { createStore, scope, isDemo, persistent } from './store.js?v=2.5';
-import { h } from './ui.js?v=2.5';
-import { userView } from './user.js?v=2.5';
-import { adminView } from './admin.js?v=2.5';
-import { homeView, loginView, managerView, chooserView, savedName, isCode, changeCode } from './home.js?v=2.5';
+import { createStore, scope, isDemo, persistent } from './store.js?v=2.6';
+import { h } from './ui.js?v=2.6';
+import { userView } from './user.js?v=2.6';
+import { adminView } from './admin.js?v=2.6';
+import { homeView, loginView, managerView, chooserView, savedName, isCode, changeCode } from './home.js?v=2.6';
 
 const root = document.getElementById('app');
 const banner = document.getElementById('banner');
