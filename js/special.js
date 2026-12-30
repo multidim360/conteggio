@@ -1,7 +1,7 @@
 // Accessi speciali: l'admin crea utenze che vedono o modificano solo alcune schede, ognuna con link, QR e messaggio.
-import { h, toast } from './ui.js?v=1.8';
-import { randomId } from './store.js?v=1.8';
-import { shareBox } from './share.js?v=1.8';
+import { h, toast } from './ui.js?v=1.9';
+import { randomId } from './store.js?v=1.9';
+import { shareBox } from './share.js?v=1.9';
 
 export const TABS = [['plans', 'Planimetrie/Settori'], ['count', 'Timer/Conteggi'],
   ['report', 'Risultati/Esportazione'], ['access', 'Accesso Uscieri']];

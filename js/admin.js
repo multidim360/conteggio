@@ -1,12 +1,12 @@
-import { h, toast, totals, ago, planMap, colorOf, PALETTE, planTab, sortableTabs } from './ui.js?v=1.8';
-import { phase, listSchedules, whenShort } from './schedule.js?v=1.8';
-import { isDemo, randomId } from './store.js?v=1.8';
-import { reportPdf } from './pdf.js?v=1.8';
-import { buildConfig, parseConfig, jsonName } from './backup.js?v=1.8';
-import { cropDialog, cropSectors, cutImage } from './crop.js?v=1.8';
-import { shareBox } from './share.js?v=1.8';
-import { specialPanel } from './special.js?v=1.8';
-import { codeFields, CODE_HELP, NAME_MAX } from './home.js?v=1.8';
+import { h, toast, totals, ago, planMap, colorOf, PALETTE, planTab, sortableTabs } from './ui.js?v=1.9';
+import { phase, listSchedules, whenShort } from './schedule.js?v=1.9';
+import { isDemo, randomId } from './store.js?v=1.9';
+import { reportPdf } from './pdf.js?v=1.9';
+import { buildConfig, parseConfig, jsonName } from './backup.js?v=1.9';
+import { cropDialog, cropSectors, cutImage } from './crop.js?v=1.9';
+import { shareBox } from './share.js?v=1.9';
+import { specialPanel } from './special.js?v=1.9';
+import { codeFields, CODE_HELP, NAME_MAX } from './home.js?v=1.9';
 
 // Ridimensiona e comprime la planimetria per tenerla leggera nel database.
 async function prepareImage(file) {
@@ -125,17 +125,58 @@ export async function adminView(root, store, event) {
       h('button', { onclick: () => openForm() }, '+ Orario conteggio')),
     quick, form, schedList);
 
-  function exportPdf() {
-    const now = store.now();
+  // Tutti i conteggi già iniziati: stessi dati per PDF, condivisione e appunti.
+  function reportData(now) {
     const list = listSchedules(state.schedules).filter(c => c.start <= now);
-    if (!list.length) return toast('Non ci sono ancora conteggi da riepilogare');
-    download(reportPdf(list.map(c => {
+    if (!list.length) toast('Non ci sono ancora conteggi da riepilogare');
+    return list.map(c => {
       const t = totals({ ...state, counts: state.counts[c.id] || {} });
       return { start: c.start, end: c.end, running: now < c.end, total: t.all, counted: t.counted, sectors: t.sectors.length,
         zones: t.plans.map(p => ({ name: p.name, total: p.total,
           counted: p.sectors.filter(s => state.counts[c.id]?.[s.id]).length, sectors: p.sectors.length,
           values: p.sectors.map(s => ({ name: s.name, n: state.counts[c.id]?.[s.id]?.n ?? null })) })) };
-    }), now, event.name), `riepilogo-conteggi-${new Date(now).toLocaleDateString('sv')}.pdf`);
+    });
+  }
+
+  const pdfName = now => `riepilogo-conteggi-${new Date(now).toLocaleDateString('sv')}.pdf`;
+
+  function exportPdf() {
+    const now = store.now(), data = reportData(now);
+    if (data.length) download(reportPdf(data, now, event.name), pdfName(now));
+  }
+
+  const shareMessage = () => `Allego i risultati del conteggio "${event.name}"`;
+
+  async function shareResults() {
+    const now = store.now(), data = reportData(now);
+    if (!data.length) return;
+    const blob = reportPdf(data, now, event.name), name = pdfName(now);
+    const file = new File([blob], name, { type: 'application/pdf' });
+    const text = shareText.value;
+    if (navigator.canShare?.({ files: [file] })) {
+      try { await navigator.share({ title: shareMessage(), text, files: [file] }); }
+      catch (e) { if (e.name !== 'AbortError') toast('Condivisione non riuscita: scarica il PDF e allegalo a mano'); }
+      return;
+    }
+    // Il dispositivo non condivide file: si scarica il PDF e si copia il messaggio.
+    download(blob, name);
+    copy(text, 'PDF scaricato e messaggio copiato: allega il file a mano');
+  }
+
+  function copyResults() {
+    const data = reportData(store.now());
+    if (!data.length) return;
+    const when = ms => new Date(ms).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' });
+    const rows = [`Risultati conteggio "${event.name}"`];
+    for (const c of data) {
+      rows.push('', `${when(c.start)}${c.running ? ' (in corso)' : ''}`);
+      for (const z of c.zones) {
+        rows.push(`${z.name}: ${z.total} (${z.counted} di ${z.sectors} settori)`);
+        for (const v of z.values) rows.push(`  - ${v.name}: ${v.n ?? '-'}`);
+      }
+      rows.push(`TOTALE: ${c.total} (${c.counted} di ${c.sectors} settori)`);
+    }
+    copy(rows.join('\n'), 'Risultati copiati');
   }
 
   function renderSchedules() {
@@ -246,6 +287,9 @@ export async function adminView(root, store, event) {
   const reportSelect = h('select', { id: 'reportcount', onchange: () => { reportId = reportSelect.value; render(); } });
   const reportHead = h('header', { class: 'totals' });
   const reportBody = h('div');
+  // Messaggio modificabile: segue il nome dell'assemblea finché non viene cambiato a mano.
+  const shareText = h('textarea', { class: 'message', rows: 2, 'aria-label': 'Messaggio da condividere con il PDF',
+    oninput: () => { shareText.dataset.edited = shareText.value === shareMessage() ? '' : '1'; } });
   const reset = h('button', { class: 'danger', onclick: () => {
     if (reportId && confirm('Azzerare i numeri del conteggio visualizzato? (Puoi prima scaricare il PDF)')) run(store.set(`counts/${reportId}`, null));
   } }, 'Azzera conteggio');
@@ -253,7 +297,11 @@ export async function adminView(root, store, event) {
   const reportBox = h('div', { hidden: true },
     h('section', { class: 'card' }, h('h3', {}, 'Esportazione'),
       h('p', { class: 'muted' }, 'Il PDF riporta tutti i conteggi già iniziati, con totale, parziali e settori.'),
-      h('button', { class: 'primary', onclick: exportPdf }, 'PDF riepilogo')),
+      h('label', {}, 'Messaggio (modificabile)', shareText),
+      h('div', { class: 'row wrap actions' },
+        h('button', { type: 'button', class: 'primary', onclick: exportPdf }, 'Scarica PDF riepilogo'),
+        h('button', { type: 'button', onclick: shareResults }, 'Condividi risultati'),
+        h('button', { type: 'button', onclick: copyResults }, 'Copia risultati negli appunti'))),
     h('label', {}, 'Conteggio', reportSelect), reportHead,
     can('report') && h('p', { class: 'muted' }, 'Tocca un settore sulla mappa o il suo numero per correggerlo: si salva con Invio o passando a un altro campo.'),
     reportBody,
@@ -294,6 +342,7 @@ export async function adminView(root, store, event) {
 
   function renderReport() {
     const now = store.now();
+    if (!shareText.dataset.edited) shareText.value = shareMessage();
     const started = listSchedules(state.schedules).filter(c => c.start <= now).reverse();
     if (!started.some(c => c.id === reportId)) reportId = (started.find(c => now < c.end) || started[0])?.id ?? null;
     reportSelect.replaceChildren(...started.map(c => h('option', { value: c.id }, `${whenShort(c.start, now)}${now < c.end ? ' (in corso)' : ''}`)));

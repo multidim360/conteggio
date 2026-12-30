@@ -1,6 +1,6 @@
 // Schermate di ingresso: codice e nome per chi conta, password e scelta dell'assemblea per l'admin.
-import { h, toast } from './ui.js?v=1.8';
-import { parseConfig } from './backup.js?v=1.8';
+import { h, toast } from './ui.js?v=1.9';
+import { parseConfig } from './backup.js?v=1.9';
 
 const NAME = 'conta-presenze-nome';
 // Codice: AAMMGG-CIRCOSCRIZIONE-PROVINCIA (es. 270115-MAR02-BO). Restano validi i vecchi codici numerici.
