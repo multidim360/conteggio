@@ -1,15 +1,14 @@
-import { createStore, scope, isDemo, persistent } from './store.js?v=2.2';
-import { h } from './ui.js?v=2.2';
-import { userView } from './user.js?v=2.2';
-import { adminView } from './admin.js?v=2.2';
-import { homeView, loginView, managerView, chooserView, savedName, isCode, changeCode } from './home.js?v=2.2';
+import { createStore, scope, isDemo, persistent } from './store.js?v=2.5';
+import { h } from './ui.js?v=2.5';
+import { userView } from './user.js?v=2.5';
+import { adminView } from './admin.js?v=2.5';
+import { homeView, loginView, managerView, chooserView, savedName, isCode, changeCode } from './home.js?v=2.5';
 
 const root = document.getElementById('app');
 const banner = document.getElementById('banner');
 let stop = () => {}, turn = 0, store, homeError = '';
 let userHash = ''; // dove si torna uscendo da Admin
 const adminBtn = document.getElementById('adminbtn');
-const managerBtn = document.getElementById('managerbtn');
 const go = hash => { if (location.hash === hash) route(); else location.hash = hash; };
 async function leaveAdmin() {
   stop(); stop = () => {}; // prima si chiudono le letture da amministratore
@@ -18,7 +17,6 @@ async function leaveAdmin() {
 }
 adminBtn.addEventListener('click', () => { if (location.hash.startsWith('#admin')) leaveAdmin(); else go('#admin'); });
 
-managerBtn.addEventListener('click', () => go('#manager'));
 
 function message(title, text) {
   root.replaceChildren(h('div', { class: 'card' }, h('h2', {}, title), h('p', {}, text)));
@@ -65,7 +63,6 @@ async function route() {
   const view = h('div');
   if (!admin) userHash = location.hash;
   adminBtn.textContent = admin ? 'Esci da Admin' : 'ADMIN';
-  managerBtn.hidden = admin;
   root.replaceChildren(view);
   const home = (code, error) => homeView(view, code, error, c => go(`#${c}`));
   try {

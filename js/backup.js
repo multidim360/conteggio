@@ -17,7 +17,7 @@ export function parseConfig(text) {
   const bad = why => { throw new Error(why); };
   let d;
   try { d = JSON.parse(text); } catch { bad('non è un file JSON valido'); }
-  if (d?.app !== APP || d.version !== 1 || !d.plans) bad('non è una configurazione di Conta presenze');
+  if (d?.app !== APP || d.version !== 1 || !d.plans) bad('non è una configurazione di Gestore Presenze');
   const plans = {}, images = {}, sectors = {};
   for (const [id, p] of Object.entries(d.plans)) {
     const name = String(p?.name ?? '').trim().slice(0, 80);

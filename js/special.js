@@ -1,6 +1,6 @@
 // Accesso Responsabili: ogni responsabile ha nome, codice di 6 cifre (la sua password) e le funzioni scelte.
-import { h, toast } from './ui.js?v=2.2';
-import { shareBox } from './share.js?v=2.2';
+import { h, toast } from './ui.js?v=2.5';
+import { shareBox } from './share.js?v=2.5';
 
 // [chiave nel database, etichetta, valore se abilitata]
 export const PERMS = [['plans', 'Planimetrie', 'w'], ['count', 'Richiesta Conteggi', 'w'], ['report', 'Risultati', 'w'],
@@ -83,7 +83,7 @@ export function specialPanel({ grants, eventName, code, base, copy }) {
 
   const el = h('div', {},
     h('section', { class: 'card' }, h('h3', {}, 'Accesso Responsabili'),
-      h('p', { class: 'muted' }, 'Ogni responsabile entra da "Manager" con la sua password, o con il link diretto, e usa solo le funzioni scelte.'),
+      h('p', { class: 'muted' }, 'Ogni responsabile entra da "Sono un responsabile" con la sua password, o con il link diretto, e usa solo le funzioni scelte.'),
       h('button', { type: 'button', class: 'primary', onclick: () => openForm(null) }, '+ Aggiungi responsabile')),
     formBox, box);
   const stop = grants.on(v => {

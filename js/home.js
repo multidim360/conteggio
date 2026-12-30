@@ -1,6 +1,6 @@
 // Schermate di ingresso: codice e nome per chi conta, password e scelta dell'assemblea per l'admin.
-import { h, toast } from './ui.js?v=2.2';
-import { parseConfig } from './backup.js?v=2.2';
+import { h, toast } from './ui.js?v=2.5';
+import { parseConfig } from './backup.js?v=2.5';
 
 const NAME = 'conta-presenze-nome';
 // Codice: AAMMGG-CIRCOSCRIZIONE-PROVINCIA (es. 270115-MAR02-BO). Restano validi i vecchi codici numerici.
@@ -16,6 +16,7 @@ export const upperName = v => String(v).trim().toLocaleUpperCase('it').slice(0, 
 export function savedName() { try { return upperName(localStorage.getItem(NAME) || ''); } catch { return ''; } }
 export function saveName(v) { try { localStorage.setItem(NAME, v); } catch {} }
 
+let carried = {}; // codice e nome scritti nella prima schermata, da riportare ai responsabili
 export function homeView(root, code, error, enter) {
   const codeI = h('input', { value: isCode(code) ? code : '', autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false',
     maxlength: 20, class: 'upper', placeholder: 'Es. 270115-MAR02-BO', required: true });
@@ -30,19 +31,21 @@ export function homeView(root, code, error, enter) {
     saveName(n);
     enter(c);
   } },
-    h('h2', {}, 'Conta presenze'),
+    h('h2', {}, 'Gestore Presenze'),
     error && h('p', { class: 'error', role: 'alert' }, error),
     h('label', {}, 'Codice Assemblea:', codeI),
     h('label', {}, 'Nome Uomo chiave / Capitano:', nameI),
-    h('button', { class: 'primary' }, 'Entra')));
+    h('button', { class: 'primary' }, 'Entra')),
+    h('div', { class: 'responsabile' }, h('button', { type: 'button', onclick: () => { carried = { code: codeI.value, name: nameI.value }; location.hash = '#manager'; } }, 'SONO UN RESPONSABILE')));
   (codeI.value ? nameI : codeI).focus();
 }
 
 // Ingresso responsabili: codice assemblea, nome e password di 6 cifre.
 export function managerView(root, store, enter, cancel) {
-  const codeI = h('input', { autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', maxlength: 20, class: 'upper', required: true });
+  const codeI = h('input', { autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', maxlength: 20, class: 'upper', required: true, value: carried.code || '' });
   codeI.addEventListener('input', () => typeDashes(codeI));
-  const nameI = h('input', { maxlength: 60, autocomplete: 'name', required: true });
+  const nameI = h('input', { maxlength: 60, autocomplete: 'name', required: true, value: carried.name || '' });
+  carried = {};
   const pass = h('input', { type: 'password', inputmode: 'numeric', maxlength: 6, autocomplete: 'current-password', required: true });
   root.replaceChildren(h('form', { class: 'card login', onsubmit: async e => {
     e.preventDefault();
@@ -61,7 +64,7 @@ export function managerView(root, store, enter, cancel) {
     h('label', {}, 'Password', pass),
     h('button', { class: 'primary' }, 'Entra'),
     h('button', { type: 'button', onclick: cancel }, 'Annulla')));
-  codeI.focus();
+  [codeI, nameI, pass].find(i => !i.value).focus();
 }
 
 export function loginView(root, store, done, cancel) {
@@ -216,9 +219,32 @@ export async function chooserView(root, store) {
     nameI.focus();
   }
 
+  // Dal codice AAMMGG-CIRCOSCRIZIONE-PROVINCIA; i vecchi codici numerici restano senza filtri.
+  function parts(code) {
+    const m = /^(\d\d)(\d\d)(\d\d)-([A-Z0-9]{5})-([A-Z]{2})$/.exec(code);
+    return m ? { day: `${m[1]}${m[2]}${m[3]}`, date: `${m[3]}/${m[2]}/20${m[1]}`, circ: m[4], place: m[5] } : {};
+  }
+  const picked = { circ: '', place: '', day: '' };
+  const listBox = h('div'), filterBox = h('div', { class: 'filters' });
+
+  function filters() {
+    const all = list.map(a => parts(a.code));
+    const select = (key, label, text = x => x[key]) => {
+      const values = new Map(all.filter(x => x[key]).map(x => [x[key], text(x)]));
+      if (!values.has(picked[key])) picked[key] = '';
+      const el = h('select', { onchange: () => { picked[key] = el.value; existing(); } },
+        h('option', { value: '' }, 'Tutte'), [...values].sort().map(([v, t]) => h('option', { value: v }, t)));
+      el.value = picked[key];
+      return h('label', {}, label, el);
+    };
+    filterBox.replaceChildren(select('circ', 'Circoscrizione'), select('place', 'Luogo (provincia)'), select('day', 'Data', x => x.date));
+  }
+
   function existing() {
-    if (!list.length) return box.replaceChildren(h('p', { class: 'muted card' }, 'Non ci sono ancora assemblee.'));
-    box.replaceChildren(h('ul', { class: 'schedules' }, list.map(a => h('li', {},
+    const shown = list.filter(a => { const x = parts(a.code); return Object.entries(picked).every(([k, v]) => !v || x[k] === v); });
+    if (!shown.length) return listBox.replaceChildren(h('p', { class: 'muted card' },
+      list.length ? 'Nessuna assemblea con questi filtri.' : 'Non ci sono ancora assemblee.'));
+    listBox.replaceChildren(h('ul', { class: 'schedules' }, shown.map(a => h('li', {},
       h('div', {}, h('strong', {}, a.name), h('small', {}, `Codice ${a.code}`)),
       h('div', { class: 'row wrap' },
         h('button', { class: 'primary', onclick: () => open(a.code) }, 'Apri'),
@@ -228,13 +254,15 @@ export async function chooserView(root, store) {
             await store.update({ [`index/${a.code}`]: null, [`events/${a.code}`]: null });
             await store.set(`grants/${a.code}`, null).catch(console.error);
             await load();
+            filters();
             existing();
           } catch (e) { toast('Non eliminata: ' + e.message); }
         } }, 'Elimina'))))));
   }
 
   await load();
-  const choices = [['Crea nuova Assemblea', createForm], ['Accedi a una esistente', existing]].map(([label, show]) =>
-    h('button', { type: 'button', onclick: e => { choices.forEach(b => b.classList.toggle('active', b === e.target)); show(); } }, label));
-  root.replaceChildren(h('div', { class: 'choices' }, choices), box);
+  filters();
+  existing();
+  const create = h('button', { type: 'button', onclick: () => { createForm(); box.scrollIntoView(); } }, 'Crea nuova Assemblea');
+  root.replaceChildren(filterBox, listBox, h('div', { class: 'newevent' }, create), box);
 }

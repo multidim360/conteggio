@@ -1,12 +1,12 @@
-import { h, toast, totals, ago, planMap, colorOf, PALETTE, planTab, sortableTabs } from './ui.js?v=2.2';
-import { phase, listSchedules, whenShort, defaultNote, noteOf } from './schedule.js?v=2.2';
-import { isDemo, randomId } from './store.js?v=2.2';
-import { reportPdf } from './pdf.js?v=2.2';
-import { buildConfig, parseConfig, jsonName } from './backup.js?v=2.2';
-import { cropDialog, cropSectors, cutImage } from './crop.js?v=2.2';
-import { shareBox } from './share.js?v=2.2';
-import { specialPanel } from './special.js?v=2.2';
-import { codeFields, CODE_HELP, NAME_MAX } from './home.js?v=2.2';
+import { h, toast, totals, ago, planMap, colorOf, PALETTE, planTab, sortableTabs } from './ui.js?v=2.5';
+import { phase, listSchedules, whenShort, defaultNote, noteOf } from './schedule.js?v=2.5';
+import { isDemo, randomId } from './store.js?v=2.5';
+import { reportPdf } from './pdf.js?v=2.5';
+import { buildConfig, parseConfig, jsonName } from './backup.js?v=2.5';
+import { cropDialog, cropSectors, cutImage } from './crop.js?v=2.5';
+import { shareBox } from './share.js?v=2.5';
+import { specialPanel } from './special.js?v=2.5';
+import { codeFields, CODE_HELP, NAME_MAX } from './home.js?v=2.5';
 
 // Ridimensiona e comprime la planimetria per tenerla leggera nel database.
 async function prepareImage(file) {
