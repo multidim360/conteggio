@@ -1,7 +1,7 @@
 // Registro attività: ogni voce è { ts, who, role, action } in logs/<codice>. Lo legge solo l'admin.
-import { h, toast } from './ui.js?v=2.8';
-import { randomId } from './store.js?v=2.8';
-import { whenShort } from './schedule.js?v=2.8';
+import { h, toast } from './ui.js?v=3.0';
+import { randomId } from './store.js?v=3.0';
+import { whenShort } from './schedule.js?v=3.0';
 
 export const addLog = (store, code, who, role, action) => store.set(`logs/${code}/${randomId(20)}`,
   { ts: store.stamp(), who: String(who).slice(0, 60), role, action: action.slice(0, 200) }).catch(console.error);
@@ -68,10 +68,21 @@ export function activityLogger(store, scoped, code, who, role) {
 export function logView(box, store, code) {
   const list = h('ul', { class: 'loglist' });
   const when = ms => new Date(ms).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'medium' });
-  box.replaceChildren(h('section', { class: 'card' }, h('h3', {}, 'Log attività'), list));
+  let codes = []; // registri presenti, da cancellare uno per uno
+  const clear = h('button', { type: 'button', class: 'danger', disabled: true, onclick: async () => {
+    if (!confirm(code ? 'Svuotare il log di questa assemblea? Non si può annullare.'
+      : 'Svuotare il log di TUTTE le assemblee? Non si può annullare.')) return;
+    try {
+      for (const c of codes) await store.set(`logs/${c}`, null);
+      await addLog(store, code || 'generale', 'Admin', 'Admin', 'Log svuotato');
+    } catch (e) { toast('Log non svuotato: ' + e.message); }
+  } }, 'Svuota Log');
+  box.replaceChildren(h('section', { class: 'card' }, h('h3', {}, 'Log attività'), list, h('div', { class: 'row actions' }, clear)));
   return store.on(code ? `logs/${code}` : 'logs', v => {
     const all = code ? Object.values(v || {})
       : Object.entries(v || {}).flatMap(([c, items]) => Object.values(items).map(r => ({ ...r, code: c === 'generale' ? '' : c })));
+    codes = code ? [code] : Object.keys(v || {});
+    clear.disabled = !all.length;
     const rows = all.sort((a, b) => b.ts - a.ts).slice(0, 500);
     list.replaceChildren(...(rows.length ? rows.map(r => h('li', {}, `${when(r.ts)} - ${r.who} (${r.role}) - ${r.action}${r.code ? ` · ${r.code}` : ''}`))
       : [h('li', { class: 'muted' }, 'Nessuna attività registrata.')]));

@@ -137,4 +137,5 @@ a.button { display:inline-flex; align-items:center; min-height:44px; padding:9px
 [hidden] { display:none !important; }
 .newevent { justify-content:space-between; align-items:center; }
 button.logtoggle { background:#b45309; border-color:#b45309; color:#fff; }
-.allog .card { max-height:60vh; overflow:auto; }
+.loglist { max-height:60vh; overflow:auto; }
+.card .row.actions button.danger { margin-top:12px; }

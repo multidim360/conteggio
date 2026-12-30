@@ -1,6 +1,6 @@
 // Ritaglio della planimetria: si sceglie il riquadro sull'immagine come la si vede (ruotata),
 // poi settori ed etichette vengono ricalcolati sulla nuova immagine.
-import { h, toast } from './ui.js?v=2.8';
+import { h, toast } from './ui.js?v=3.0';
 
 // Riquadro sullo schermo -> riquadro sull'immagine non ruotata (valori da 0 a 1).
 export function unrotate(r, rot) {

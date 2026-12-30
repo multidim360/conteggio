@@ -1,13 +1,15 @@
-import { createStore, scope, isDemo, persistent } from './store.js?v=2.8';
-import { h } from './ui.js?v=2.8';
-import { userView } from './user.js?v=2.8';
-import { adminView } from './admin.js?v=2.8';
-import { homeView, loginView, managerView, chooserView, savedName, isCode, changeCode } from './home.js?v=2.8';
+import { createStore, scope, isDemo, persistent } from './store.js?v=3.0';
+import { h } from './ui.js?v=3.0';
+import { userView } from './user.js?v=3.0';
+import { adminView } from './admin.js?v=3.0';
+import { homeView, loginView, managerView, chooserView, savedName, isCode, changeCode } from './home.js?v=3.0';
 
-import { activityLogger, addLog, logView } from './log.js?v=2.8';
+import { activityLogger, addLog, logView } from './log.js?v=3.0';
 
 const root = document.getElementById('app');
-const logBtn = document.getElementById('logbtn');
+// Se il browser ha ancora in memoria una pagina vecchia senza il tasto, lo si crea: altrimenti resta "Caricamento…".
+const logBtn = document.getElementById('logbtn') || document.getElementById('adminbtn').parentNode
+  .insertBefore(Object.assign(document.createElement('button'), { type: 'button', id: 'logbtn', hidden: true }), document.getElementById('adminbtn'));
 const banner = document.getElementById('banner');
 let stop = () => {}, turn = 0, store, homeError = '';
 let userHash = ''; // dove si torna uscendo da Admin
